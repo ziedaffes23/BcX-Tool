@@ -1,56 +1,46 @@
-const HEADERS = ["ID","Name","Department","Owner","Funnel Stage","Priority","Status","Next follow-up","Email","Phone","City","Type","Field","Notes","Pain Points","Proposed Solution","Location","AIESEC History","Products/Services","Goals/Motivations","Rejection Reason","Org ID","LC Name"];
-const TARGET_HEADERS = ["Department","Department owner","Signed target"];
-const tabs = {partners:"BCX CRM Partners",targets:"BCX CRM Targets"};
-const columns = {partners:HEADERS,targets:TARGET_HEADERS};
-let fileMode = Boolean(window.BCX_LOCAL);
-let state = {partners:[],targets:[]}, token = "";
-const localKey = "bcx-thyna-27-28-local-v1";
-function fromRows(rows, headers){
-  if (!rows.length || headers.some((h,i)=>rows[0][i]!==h)) throw Error("CRM column headers changed. Restore the CRM headers before saving.");
-  return rows.slice(1).map(row=>Object.fromEntries(headers.map((h,i)=>[h,String(row[i]??"")]))); 
+const HEADERS=["ID","Name","Department","Owner","Funnel Stage","Priority","Status","Next follow-up","Email","Phone","City","Type","Field","Notes","Pain Points","Proposed Solution","Location","AIESEC History","Products/Services","Goals/Motivations","Rejection Reason","Org ID","LC Name"];
+const PEOPLE=["Adem Bahri","Abderrahmen Bouderbela","Fatma Guermazi"];
+const baseTargets=[["iGT",PEOPLE[0]],["BD&EwA",PEOPLE[1]],["iGV",PEOPLE[2]]].map(([Department,owner])=>({Department,"Department owner":owner,"Signed target":""}));
+const workbook="https://docs.google.com/spreadsheets/d/"+BCX_CONFIG.sheetId+"/edit#gid=19502341";
+const storageKey=window.BCX_LOCAL?"bcx-outreach-private-v2":"bcx-outreach-device-v2";
+let memberKey=sessionStorage.getItem("bcx-member-key")||"",live=false,member="";
+const demoNames=["Atlas Learning Studio","Medina Design Lab","Olive Tree Collective"];
+function initialState(){
+  if(window.BCX_LOCAL)return structuredClone(window.BCX_LOCAL);
+  return {demo:true,partners:demoNames.map((Name,i)=>({ID:"sample-"+i,Name,City:"Sfax",Owner:"",Department:baseTargets[i].Department,"Funnel Stage":"LEAD",Status:"ACTIVE"})),targets:structuredClone(baseTargets),activities:[]};
 }
-async function sheets(path,options={}){
-  const res=await fetch("https://sheets.googleapis.com/v4/spreadsheets/"+BCX_CONFIG.sheetId+"/values"+path,{...options,headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"}});
-  if(!res.ok){if(res.status===401)token="";throw Error(res.status===403?"Google denied access. Use a Google account with edit access to the workbook.":res.status===401?"Google access expired. Connect again.":"Google Sheets request failed ("+res.status+"). Refresh before retrying.");}
-  return res.json();
+function localState(){return JSON.parse(localStorage.getItem(storageKey)||"null")||initialState();}
+let state=localState();
+async function remote(action,data={}){
+  const request={action,key:memberKey,...data};
+  if(window.BCX_BOUND)return new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(no).crmRequest(request));
+  const response=await fetch("/api/crm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(request)});
+  if(!response.headers.get("Content-Type")?.includes("json"))throw Error("The Google Sheets connection has not been activated for this deployment.");
+  const result=await response.json();if(!response.ok||result.error)throw Error(result.error||"Workspace unavailable.");return result.data;
 }
-function boundCall(method,...args){return new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[method](...args));}
-async function loadState(){
-  if(window.BCX_BOUND){state=await boundCall("crmRead");return;}
-  if(fileMode){state=JSON.parse(localStorage.getItem(localKey)||"null")||structuredClone(window.BCX_LOCAL);return;}
-  const ranges=Object.keys(tabs).map(k=>"ranges="+encodeURIComponent("'"+tabs[k]+"'!A1:"+ (k==="partners"?"W":"C"))).join("&");
-  const result=await sheets(":batchGet?"+ranges);
-  const [partners,targets]=result.valueRanges.map((r,i)=>fromRows(r.values||[],i?TARGET_HEADERS:HEADERS));
-  state={partners,targets};
-}
+async function refresh(){if(live){const next=await remote("read");state=next;member=next.member;}else state=localState();}
+async function signIn(key){memberKey=key;const next=await remote("read");member=next.member;state=next;live=true;sessionStorage.setItem("bcx-member-key",key);}
 async function saveRecord(kind,original,next){
-  if(window.BCX_BOUND){await boundCall("crmSave",kind,original,next);await loadState();return;}
-  const keys=columns[kind],key=keys[0],id=next[key];
-  await loadState();
-  const index=state[kind].findIndex(r=>r[key]===id);
-  const current=state[kind][index];
-  if(!original && current && keys.every(h=>(current[h]||"")===(next[h]||"")))return;
-  if((!original && current)||(original && !current))throw Error("The record changed. Close this form and refresh.");
-  const changed=keys.filter(h=>!original || (next[h]||"")!==(original[h]||""));
-  if(original && changed.some(h=>(current[h]||"")!==(original[h]||"")))throw Error("Another member edited this field. Close the form and reopen the record.");
-  if(fileMode){
-    if(current)Object.assign(current,Object.fromEntries(changed.map(h=>[h,next[h]])));else state[kind].push(next);
-    localStorage.setItem(localKey,JSON.stringify(state));return;
+  if(live){await remote("save",{kind,original,next});await refresh();return;}
+  const fresh=localState(),id=kind==="partners"?"ID":"Department",index=fresh[kind].findIndex(x=>x[id]===next[id]),current=fresh[kind][index];
+  if(Boolean(original)!==Boolean(current))throw Error("Record changed. Refresh and reopen it.");
+  const merged={...current};
+  for(const [h,v] of Object.entries(next)){
+    if(original&&(original[h]||"")===(v||""))continue;
+    if(original&&(original[h]||"")!==(current[h]||""))throw Error("Another edit changed this field. Refresh and reopen it.");
+    merged[h]=v;
   }
-  const sheet="'"+tabs[kind]+"'";
-  if(!current){
-    await sheets("/"+encodeURIComponent(sheet+"!A:"+String.fromCharCode(64+keys.length))+":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",{method:"POST",body:JSON.stringify({values:[keys.map(h=>next[h]||"")]})});
-  }else if(changed.length){
-    const data=changed.map(h=>({range:sheet+"!"+String.fromCharCode(65+keys.indexOf(h))+(index+2),values:[[next[h]||""]]}));
-    await sheets(":batchUpdate",{method:"POST",body:JSON.stringify({valueInputOption:"RAW",data})});
-  }
-  await loadState();
+  if(current)fresh[kind][index]=merged;else fresh[kind].push(merged);
+  localStorage.setItem(storageKey,JSON.stringify(fresh));state=fresh;
 }
-async function connectGoogle(){
-  if(!BCX_CONFIG.clientId)throw Error("A Google OAuth web client ID is required for this website. See the project setup guide. The shared workbook is available below.");
-  if(!window.google?.accounts?.oauth2){
-    await new Promise((resolve,reject)=>{const tag=document.createElement("script");tag.src="https://accounts.google.com/gsi/client";tag.onload=resolve;tag.onerror=()=>reject(Error("Could not load Google sign-in."));document.head.append(tag);});
-  }
-  await new Promise((resolve,reject)=>google.accounts.oauth2.initTokenClient({client_id:BCX_CONFIG.clientId,scope:"https://www.googleapis.com/auth/spreadsheets",callback:r=>{if(!r.access_token)return reject(Error("Google authorization was not completed."));token=r.access_token;resolve();},error_callback:()=>reject(Error("Google sign-in was closed."))}).requestAccessToken());
-  await loadState();
+async function contact(action){
+  if(live){await remote("contact",action);await refresh();return;}
+  if(action.type==="Email")throw Error("Sign into the team workspace to send an email.");
+  const next=localState(),r=next.partners.find(x=>x.ID===action.partnerId);
+  if(!r?.Owner||r.Owner!==action.owner)throw Error("Assign the target to a VP before recording outreach.");
+  if(next.activities.some(e=>e["Event ID"]===action.id)){state=next;return;}
+  next.activities.push({"Event ID":action.id,"Partner ID":r.ID,Partner:r.Name,"Recorded at":new Date().toISOString(),"Responsible VP":r.Owner,Type:action.type,Outcome:action.outcome,Output:action.output,"Next follow-up":action.nextDate,"Proof / documents":action.proof,Actor:r.Owner,Delivery:"Recorded"});
+  if(!r["Funnel Stage"]||r["Funnel Stage"]==="LEAD")r["Funnel Stage"]="CONTACTED";
+  if(action.nextDate)r["Next follow-up"]=action.nextDate;
+  localStorage.setItem(storageKey,JSON.stringify(next));state=next;
 }

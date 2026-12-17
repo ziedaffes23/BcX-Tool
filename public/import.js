@@ -26,10 +26,3 @@ function parseExport(text){
   const targets=[["iGV","Fatma Guermazi"],["iGT","Adem Bahri"],["BD&EwA","Abderrahmen Bouderbela"]].map(([Department,owner])=>({Department,"Department owner":owner,"Signed target":""}));
   return {partners,targets};
 }
-document.addEventListener("change",async e=>{
-  if(e.target.id!=="csvUpload"||!e.target.files.length)return;
-  try{
-    const snap=parseExport(await e.target.files[0].text());localStorage.setItem(localKey,JSON.stringify(snap));fileMode=true;await loadState();ready=true;
-    $("notice").textContent="Private local workspace. Changes are saved in this browser.";render();
-  }catch(error){$("notice").textContent=error.message;}
-});

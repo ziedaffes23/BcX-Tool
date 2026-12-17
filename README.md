@@ -1,30 +1,21 @@
-# BCX Connect
+# AIESEC in Thyna · BCX Partner Desk
 
-LC Thyna's 27.28 partnership CRM. Members use their own Google account. Google Sheets stores the shared records. The deployable source contains no partner records.
+The Target list holds prospects. Assign a VP before outreach. A logged cold call, meeting, follow-up or successfully sent email puts a prospect into Sales funnel. Open a partner to see the contact history, documents, next date and stage. The Performance tab sums departmental targets after all allocations have been set.
 
-## Google Sheets without an OAuth client ID
+## Shared dashboard and sender setup
 
-Run `node scripts/bundle-workbook.cjs` to generate `BCX-Workbook.gs` (also supplied separately). In the workbook open **Extensions → Apps Script**. Add the generated code in a new script file, save, and reload the workbook. Choose **BCX Connect → Open CRM** and approve the requested workbook access. Members can now update shared records from the CRM inside Sheets. For a standalone URL, deploy that script as a web app executing as the user accessing the web app, restricted to the intended users.
+1. Open the LC workbook as its editor. Choose Extensions → Apps Script. In a new script file paste the generated BCX-Workbook.gs. Generate it locally with `node scripts/bundle-workbook.cjs`. Save and reload the spreadsheet.
+2. Use BCX Connect → Issue member access keys. Give each VP only their own key privately. Regenerating keys invalidates previous ones. Keys identify the VP in the outreach log. Keep spreadsheet edit access restricted to trusted administrators.
+3. In Apps Script choose Deploy → New deployment → Web app. For the Vercel proxy, execute as the deploying account and allow access by Anyone. Each request must pass a valid member key. Use a committee account authorized to send partner outreach. Approve Sheets and MailApp access. Mail will originate from the deploying account with the VP's display name. Never publish member keys.
+4. Set BCX_SCRIPT_URL to the new /exec URL in the Vercel production project environment and redeploy. Enter a VP key under Workspace. The register file is optional in team mode. Refresh reads other members’ changes. Test with a committee-controlled address before outreach.
+5. If anonymous web app deployments are disabled by the Google Workspace administrator, run BCX Connect → Open outreach desk within Sheets and use the member key there. In that mode each user must have spreadsheet access and grant the script permissions.
 
-## Team access on the Vercel website
+## Data
 
-1. In the team's Google Cloud project, enable the Google Sheets API and configure the OAuth consent screen. Include the Google Sheets scope `https://www.googleapis.com/auth/spreadsheets`. For a testing app, add the intended members as test users.
-2. Create an OAuth client of type **Web application**. Add the production website origin to **Authorized JavaScript origins**. For local testing, also add `http://localhost:8080`.
-3. Set the Vercel project environment variable `GOOGLE_CLIENT_ID` to the web client ID and deploy. The browser uses the public client ID. OAuth tokens stay in memory. Each member needs access to the workbook and edit permission to save changes.
-4. Choose **Connect Google** on the website. The existing workbook is configured in `public/config.js`. Refresh sheet reloads direct spreadsheet edits. A save checks the latest row and sends changed fields to Sheets.
+The app uses BCX CRM Partners, BCX CRM Targets and BCX Outreach Log. Preserve their headers and record IDs. The original target and funnel sheets are reference tabs. Each contact event has its own timestamp, responsible VP, outcome, output, next date and proof field. Pending email events require checking sent mail before any retry. An administrator can reconcile the Delivery column as Sent or Failed.
 
-## Run locally
+Local workspaces store contacts in browser storage. Only open the private register on trusted devices. Edits in this mode do not sync. Email is a preview until team mode is activated. The public demo uses fictional names.
 
-With Node.js installed, run `npm run build`, then `python -m http.server 8080 --bind 127.0.0.1 --directory dist`. Open http://localhost:8080. Configure the client ID before building for live mode.
+## Build
 
-## Daily use
-
-Open a partner name to update its owner, pipeline stage, next follow-up, priority, contact details or notes. An empty partner owner falls back to the department owner. Follow-ups shows dated actions for open partners, ordered by date. Clear the date when completed or replace it with the next appointment.
-
-Use **Department targets** to enter each department's signed-partner goal. The overall target appears once all departments have allocations. Conversion is signed contracts divided by registered partners. Achievement is signed contracts divided by the allocated target. A dash indicates a zero denominator.
-
-## Workbook
-
-The CRM uses the dedicated **BCX CRM Partners** and **BCX CRM Targets** tabs. Keep their headers and stable IDs intact. The legacy outreach, funnel and audit tabs remain available for reference. Edits on those legacy tabs are independent of the CRM.
-
-The separately delivered local HTML file includes private contact records and stores edits in the browser on that device. Keep it outside the repository and deployment. Its changes do not synchronize to the team workbook.
+Run `npm run build` for the static dashboard. Deploy the project root with the api directory for shared mode. The private register, list code and local HTML are distributed separately.
