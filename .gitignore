@@ -1,0 +1,6 @@
+dist/
+.vercel/
+.env*
+node_modules/
+*.csv
+*-local.html
