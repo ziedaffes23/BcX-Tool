@@ -57,7 +57,19 @@ async function updateTeam(store,user,p){
  const {db,users}=store;
  const person=users.find(x=>x.id===p.person);
  const admin=user.role==="Admin";
- if(p.action==="createMember"){
+ if(p.action==="editMember"){
+   check(admin&&person?.role==="Member");
+   const email=clean(p.email,180).toLowerCase();
+   check(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&!users.some(x=>x!==person&&x.email===email),"Enter a unique email address.",400);
+   check(users.some(x=>x.id===p.vp&&!x.disabled&&x.role==="VP"));
+   if(email!==person.email||p.password){
+     check(typeof p.password==="string"&&p.password.trim().length>=12&&p.password.length<=128,"Set a new password of 12 to 128 characters when changing the email.",400);
+     person.salt=randomBytes(24).toString("hex");
+     person.passwordHash=(await derive(p.password,person.salt,64)).toString("hex");
+     person.version=randomUUID();
+   }
+   Object.assign(person,{email,name:clean(p.name,75),vp:p.vp});
+ }else if(p.action==="createMember"){
    check(admin);
    const name=clean(p.name,75),email=clean(p.email,180).toLowerCase();
    check(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&!users.some(x=>x.email===email),"Enter a new email address. Restore existing staff from Users.",400);
@@ -90,6 +102,12 @@ async function updateTeam(store,user,p){
    check(task&&person?.role==="Member"&&task.person===person.id&&visible(user,person));
    check(["To do","In progress","Done"].includes(p.status),"Choose a status.",400);
    check(task.updates.length===p.revision,"This task changed. Refresh and try again.",409);
+   if(p.action==="manageTask"){
+     check(admin);
+     check(/^\d{4}-\d{2}-\d{2}$/.test(p.due)&&Number.isFinite(Date.parse(p.due)),"Choose a due date.",400);
+     task.title=clean(p.title,180);
+     task.due=p.due;
+   }else check(!admin,"Use task management to record an admin correction.");
    task.status=p.status;
    task.updates.unshift({at:new Date().toISOString(),by:user.name,status:p.status,note:clean(p.note,900)});
  }
@@ -137,7 +155,7 @@ module.exports = async function handler(req,res) {
     }
     if(!user)return fail(401,"Sign in to access the team workspace.");
     const action=login?"read":payload.action;
-    if(["createMember","removeUser","restoreUser","transfer","assignTask","updateTask"].includes(action)){
+    if(["editMember","manageTask","createMember","removeUser","restoreUser","transfer","assignTask","updateTask"].includes(action)){
       await updateTeam(store,user,payload);
       return res.json({data:{saved:true}});
     }

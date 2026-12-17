@@ -52,6 +52,15 @@ const login=(name,password="group",code)=>run("","login",{email:name+"@aiesec.ne
  await run(z,"transfer",{person,vp:"u1"});
  assert.equal((await run(v,"read")).team.tasks.length,0);
  assert.equal((await run(other,"read")).team.tasks.length,1);
+ const changes={person,task:id,revision:1,status:"In progress",note:"Review",title:"Revised",due:"2027-01-01"};
+ await run(other,"manageTask",changes,403);
+ await run(z,"manageTask",changes);
+ assert.equal((await run(m,"read")).team.tasks[0].title,"Revised");
+ const profile={...create,name:"Changed",person,vp:"u1",password:"new-passphrase"};
+ await run(other,"editMember",profile,403);
+ await run(z,"editMember",profile);
+ await run(m,"read",{},401);
+ await login("member",profile.password);
  await run(z,"removeUser",{person});
  await run(m,"read",{},401);
  await run(z,"removeUser",{person:"u0"});
