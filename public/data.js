@@ -2,21 +2,13 @@ const HEADERS=["ID","Name","Department","Owner","Funnel Stage","Priority","Statu
 const PEOPLE=["Adem Bahri","Abderrahmen Bouderbela","Fatma Guermazi"];
 const baseTargets=[["iGT",PEOPLE[0]],["BD&EwA",PEOPLE[1]],["iGV",PEOPLE[2]]].map(([Department,owner])=>({Department,"Department owner":owner,"Signed target":""}));
 const workbook="https://docs.google.com/spreadsheets/d/"+BCX_CONFIG.sheetId+"/edit#gid=19502341";
-const storageKey=window.BCX_LOCAL?"bcx-outreach-private-v2":"bcx-outreach-device-v2";
-let memberKey=sessionStorage.getItem("bcx-member-key")||"",live=false,member="";
-const demoNames=["Atlas Learning Studio","Medina Design Lab","Olive Tree Collective","Cedar Systems","Blueport Labs","Noura Foundation","Studio Horizon","Palmworks","Kite Academy","Terra Partners","Forma Studio","Lighthouse Digital"];
-function initialState(){
-  if(window.BCX_LOCAL)return structuredClone(window.BCX_LOCAL);
-  const partners=demoNames.map((Name,i)=>({
-    ID:"sample-"+i,Name,City:["Sfax","Tunis","Sousse"][i%3],
-    Owner:i%4===1?"":PEOPLE[i%3],Department:baseTargets[i%3].Department,
-    Field:["Education","Design","Social impact","Technology"][i%4],
-    Priority:["HIGH","MEDIUM","LOW"][i%3],Email:"team@"+Name.split(" ")[0].toLowerCase()+".example",
-    "Funnel Stage":i<8?"LEAD":i===11?"CONTRACT_SIGNED":"CONTACTED",Status:"ACTIVE"
-  }));
-  return {demo:true,partners,targets:structuredClone(baseTargets),activities:[]};
+const storageKey="bcx-offline-fresh-v3";
+let memberKey=window.BCX_LOCAL?"":sessionStorage.getItem("bcx-member-key")||"",live=false,member="";
+function localState(){
+ const blank={partners:[],targets:structuredClone(baseTargets),activities:[]};
+ if(!window.BCX_LOCAL)return blank;
+ return JSON.parse(localStorage.getItem(storageKey)||"null")||blank;
 }
-function localState(){return JSON.parse(localStorage.getItem(storageKey)||"null")||initialState();}
 let state=localState();
 async function remote(action,data={}){
   const request={action,key:memberKey,...data};
@@ -35,6 +27,7 @@ async function commitToSheet(action,payload){
 }
 async function saveRecord(kind,original,next){
   if(live){await commitToSheet("save",{kind,original,next});return;}
+  if(!window.BCX_LOCAL)throw Error('Sign in to save changes.');
   const fresh=localState(),id=kind==="partners"?"ID":"Department",index=fresh[kind].findIndex(x=>x[id]===next[id]),current=fresh[kind][index];
   if(Boolean(original)!==Boolean(current))throw Error("Record changed. Refresh and reopen it.");
   const merged={...current};
@@ -48,6 +41,7 @@ async function saveRecord(kind,original,next){
 }
 async function contact(action){
   if(live){await commitToSheet("contact",action);return;}
+  if(!window.BCX_LOCAL)throw Error("Sign in to record outreach.");
   if(action.type==="Email")throw Error("Sign into the team workspace to send an email.");
   const next=localState(),r=next.partners.find(x=>x.ID===action.partnerId);
   if(!r?.Owner||r.Owner!==action.owner)throw Error("Assign the target to a VP before recording outreach.");

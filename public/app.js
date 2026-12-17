@@ -77,7 +77,7 @@ function directory(){
  return `<div class="panel"><div class="row spread"><h2>${["Ready for outreach","Contacted partners","Next actions"][view]} <span class="count">${rows.length}</span></h2>${btn("Refresh","refresh")}</div>
  <div class="toolbar"><div class="searchbox">${icon("search")}<input id="query" aria-label="Search partners" value="${esc(query)}" placeholder="Search names, phone, email, city…"></div>${filters("All VPs","owner",["Unassigned",...PEOPLE],owner)}${filters("Departments","dept",baseTargets.map(t=>t.Department),dept)}${view===1?filters("Stages","stage",Object.keys(stages).slice(1),stage):""}</div>
  <div class="scroll"><table><thead><tr><th>Partner</th><th>Contact</th><th>Assigned VP</th>${view?"<th>Latest activity</th><th>Next date</th>":"<th>Dept.</th>"}<th>Outreach</th></tr></thead><tbody>${rows.slice(page*15,page*15+15).map(row).join("")}</tbody></table></div>
- ${rows.length?"":'<p class="empty">No matching partners. Log a call or send an email to move a target into the funnel.</p>'}
+ ${rows.length?"":'<p class="empty">No matching partners.</p>'}
  <div class="bottom"><span>Page ${page+1} of ${Math.max(1,Math.ceil(rows.length/15))}</span><div>${page?btn("Previous","prev"):""} ${rows.length>(page+1)*15?btn("Next","next"):""}</div></div></div>`;
 }
 function performance(){
@@ -92,11 +92,16 @@ function render(){
  const rows=state.partners.filter(r=>r.ID),targets=rows.filter(r=>!funnel(r)),signed=rows.filter(won).length;
  $("crumb").textContent=views[view];
  $("connection").dataset.live=String(live);
- $("connection").textContent=live?member+" · Google Sheets":state.demo?"Demo · Join team":"Device only · Join team";
- document.querySelector("nav").innerHTML=views.map((v,i)=>btn(v,"view",i,view===i?"active":"")).join("")+btn("Switch workspace","workspace");
+ $("connection").textContent=live?member+" · Google Sheets":window.BCX_LOCAL?"Offline copy":"Sign in";
+ if(!live&&!window.BCX_LOCAL){
+   $("crumb").textContent="Team access";
+   document.querySelector("nav").innerHTML="";
+   $("content").innerHTML='<section class="panel access"><p class="kicker">AIESEC in Thyna</p><h1>Partner Desk</h1><p class="sub">Use your team key to open the shared target list and sales funnel.</p>'+btn("Sign in","workspace","","primary")+'</section>';
+   return;
+ }
+ document.querySelector("nav").innerHTML=views.map((v,i)=>btn(v,"view",i,view===i?"active":"")).join("")+(live?btn("Account","workspace"):"");
  $("content").innerHTML=`<div class="head"><div><p class="kicker">AIESEC in Thyna</p><h1>${views[view]}</h1></div>${btn("Add target","add","","primary")}</div>
  <div class="stats">${stat("Target list",targets.length,targets.filter(r=>!r.Owner).length+" awaiting assignment")}${stat("In the funnel",rows.length-targets.length,"Including signed partners")}${stat("Follow-ups",rows.filter(due).length,rows.filter(r=>due(r)&&r["Next follow-up"]<=today()).length+" due by today")}${stat("Signed",signed,rate(signed,rows.length)+" overall conversion")}</div>
- ${state.demo?'<div class="msg">Demo data · Changes stay on this device. '+btn("Open workspace","workspace")+'</div>':""}
  ${view<3?directory():view===3?'<div class="panel"><div class="row spread"><h2>Outreach history</h2>'+btn("Refresh","refresh")+'</div>'+timeline([...state.activities].reverse())+'</div>':performance()}`;
 }
 function edit(r,assignOnly=false,resume=""){
@@ -129,26 +134,16 @@ function outreach(r,type){
  },email?"Send email":"Log "+type.toLowerCase());
 }
 
-async function unlock(code){
- const key=await crypto.subtle.importKey("raw",Uint8Array.from(atob(code),c=>c.charCodeAt(0)),"AES-GCM",false,["decrypt"]);
- const selected=$("privateFile")?.files?.[0];
- if(!selected)throw Error("Choose the BCX register file first.");
- const buf=new Uint8Array(await selected.arrayBuffer());
- const raw=await crypto.subtle.decrypt({name:"AES-GCM",iv:buf.slice(0,12)},key,buf.slice(12));
- const data=JSON.parse(new TextDecoder().decode(raw));
- if(!state.demo&&localStorage.getItem(storageKey))throw Error("This browser already has a private list. Open it from a fresh browser profile to avoid overwriting edits.");
- localStorage.setItem(storageKey,JSON.stringify(data));live=false;state=data;switchView(0);
-}
 function workspace(){
- const source=live?"Signed in as "+esc(member)+". Changes save automatically to the LC workbook.":"Enter your personal team key. Partner changes and outreach will save directly to the LC Thyna workbook.";
- modal("Open workspace",`<p>${source}</p><p class="sub"><a href="${workbook}" target="_blank" rel="noopener">Open Google Sheets ↗</a></p>
- ${live?btn("Sign out","logout"):`<div class="fields">${field("code","","password","Team key or private list code",true)}</div>
- <details><summary>Use a local copy instead</summary><p class="muted">Local changes stay on this device. Choose the encrypted register and enter its private list code above.</p>
- <input type="file" id="privateFile" accept=".bin">${state.demo?'<p class="sectionline">Or open a local CSV</p><input type="file" accept=".csv" id="csv">':""}</details>`}`,live?null:async values=>{
- const code=values.code.trim();
- if(code.length===44){try{await unlock(code);}catch(e){throw Error(e.name==="OperationError"?"Invalid private list code.":e.message);}}
- else{await signIn(code);switchView(0);}
- },"Open workspace");
+ if(window.BCX_LOCAL)return modal("Offline copy","Edits in this file stay on this device.");
+ if(live){
+   modal("Team workspace",`<p>Signed in as ${esc(member)}. Changes save automatically to Google Sheets.</p><p class="sub"><a href="${workbook}" target="_blank" rel="noopener">Open workbook ↗</a></p>${btn("Sign out","logout")}`);
+   return;
+ }
+ modal("Sign in to Partner Desk",`<p>Enter your personal LC Thyna team key.</p><div class="fields"><div class="wide">${field("code","","password","Team key",true)}</div></div>`,async values=>{
+   await signIn(values.code.trim());
+   switchView(0);
+ },"Sign in");
 }
 $("connection").onclick=workspace;
 $("form").onsubmit=async e=>{
@@ -190,10 +185,6 @@ document.addEventListener("input",e=>{
 });
 document.addEventListener("change",async e=>{
  const {id,value}=e.target;
- if(id==="csv"&&e.target.files.length){
- try{const data=parseExport(await e.target.files[0].text());data.activities=[];localStorage.setItem(storageKey,JSON.stringify(data));state=data;$("dialog").close();switchView(0);}
- catch(err){$("error").textContent=err.message;}return;
- }
  if(id==="owner")owner=value;else if(id==="dept")dept=value;else if(id==="stage")stage=value;else return;
  page=0;render();
 });
@@ -206,7 +197,7 @@ if(memberKey){
    $("notice").textContent=e.message;
    workspace();
  });
-}else if(!window.BCX_LOCAL && state.demo){
+}else if(!window.BCX_LOCAL){
  workspace();
 }
 

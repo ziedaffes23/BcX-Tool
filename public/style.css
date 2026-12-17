@@ -46,3 +46,5 @@ dialog{border:0;border-radius:20px;padding:26px;color:var(--ink);width:min(650px
 #connection[data-live=true]:before{background:#07976a}
 #connection[data-live=false]:before{background:#de9105}
 #connection[data-live=false]{color:#674512}
+
+.access{max-width:540px;margin:10vh auto;padding:32px}.access button{margin-top:22px}.fields .wide label{width:100%}
