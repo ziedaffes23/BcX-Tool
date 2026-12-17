@@ -1,7 +1,8 @@
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const views=["Target list","Sales funnel","Follow-ups","Activity log","Performance"];
+const views=["Target list","Sales funnel","Follow-ups","Activity log","Performance","Members","Users"];
 const stages={LEAD:"Target",CONTACTED:"Contacted",FIRST_MEETING:"First meeting",PROPOSAL:"Proposal",NEGOTIATION:"Negotiation",CONTRACT_SIGNED:"Signed",LOST:"Lost"};
+let teamVP="";
 let overdueOnly=false;
 let view=0,page=0,query="",owner="",dept="",stage="",submitAction;
 const valid=e=>["Recorded","Sent"].includes(e.Delivery);
@@ -13,6 +14,8 @@ const today=()=>new Date().toLocaleDateString("sv-SE",{timeZone:"Africa/Tunis"})
 const date=d=>!d?"Date unavailable":d.length===10?d:new Date(d).toLocaleString("en-GB",{timeZone:"Africa/Tunis",dateStyle:"medium",timeStyle:"short"});
 const rate=(n,d)=>d?(100*n/d).toFixed(1)+"%":"—";
 const paths={
+ Members:"M15 20v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2 M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0 M16 4a3 3 0 0 1 0 6 M18 14q4 1 4 6",
+ Users:"M12 2 3 6v6q1 6 9 10 8-4 9-10V6Z M8 12l3 3 5-6",
  "Target list":"M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
  "Sales funnel":"M3 4h18l-7 9v6l-4 2v-8Z",
  "Follow-ups":"M4 6h16v15H4z M8 3v5 M16 3v5 M4 11h16 M9 16l2 2 4-4",
@@ -53,7 +56,7 @@ function timeline(items){
  return items.length?'<div class="history">'+items.map(e=>`<article><small>${esc(date(e["Recorded at"]))} · ${esc(e["Responsible VP"])} · ${esc(e.Delivery)}</small><strong>${esc(e.Partner)} · ${esc(e.Type)}</strong> ${esc(valid(e)?e.Outcome:"")}<p>${esc(e.Output)}</p><small>${esc(e["Proof / documents"])} ${e["Next follow-up"]?" · Next "+esc(e["Next follow-up"]):""}</small></article>`).join("")+"</div>":'<p class="empty">No outreach recorded yet.</p>';
 }
 function actionButtons(r,showDetails=true){
- if(live && (state.role==="Supervisor" || (r.Owner && member!==r.Owner))){
+ if(live && (["Admin","LCP"].includes(state.role) || (r.Owner && member!==r.Owner))){
    return showDetails?btn("View details","detail",r.ID):"";
  }
  return `<div class="tile-actions">${btn("Cold call","Cold call",r.ID)}${btn("Email","Email",r.ID)}${showDetails?btn("Open details","detail",r.ID,"chevron"):""}</div>`;
@@ -119,7 +122,7 @@ function goalRows(targets,partners){
    const count=rows.filter(won).length;
    const n=t["Signed target"]===""?null:Number(t["Signed target"]);
    const percent=n?Math.min(100,count/n*100):0;
-   const edit=!live||state.role==="Supervisor";
+   const edit=!live||["Admin","LCP"].includes(state.role);
    const gap=n===null?"Awaiting allocation":n===0?"Zero target":rate(count,n)+" achieved · "+Math.max(0,n-count)+" to go";
    return `<div class="goalrow"><div class="split"><strong>${esc(t.Department)}</strong>
     <div><b>${count}</b> / ${n??"—"} ${edit?btn(n===null?"Set goal":"Edit","goal",t.Department,"textAction"):""}</div></div>
@@ -204,6 +207,62 @@ function drawRibbon(){
  requestAnimationFrame(draw);
 }
 
+function teamPage(){
+ const {people,tasks,manager}=state.team;
+ const admin=state.role==="Admin",self=state.role==="Member";
+ const vps=people.filter(x=>x.role==="VP"&&!x.disabled);
+ const members=people.filter(x=>x.role==="Member"&&(!teamVP||x.vp===teamVP));
+ const jobs=tasks.filter(t=>members.some(m=>m.id===t.person));
+ const closed=jobs.filter(t=>t.status==="Done").length;
+ const late=t=>t.status!=="Done"&&t.due<today();
+ const list=members.map(m=>{
+  const work=jobs.filter(t=>t.person===m.id);
+  const done=work.filter(t=>t.status==="Done").length;
+  const vp=manager||vps.find(x=>x.id===m.vp)?.name||member;
+  const cards=work.map(t=>`<article class="job">
+   <div class="split"><strong>${esc(t.title)}</strong><span class="statusTag ${late(t)?"miss":t.status==="Done"?"done":""}">${esc(t.status)}</span></div>
+   <div class="split"><small>${late(t)?"Overdue":"Due"} ${esc(t.due)} · Assigned by ${esc(t.by)}</small>${btn("Update","progress",t.id)}</div>
+   ${t.updates.length?`<details><summary>${t.updates.length} updates · ${esc(date(t.updates[0].at))}</summary>${t.updates.map(u=>`<p><small>${esc(u.by)} · ${esc(date(u.at))} · ${esc(u.status)}</small><br>${esc(u.note)}</p>`).join("")}</details>`:""}
+  </article>`).join("");
+  return `<section class="surface teamCard"><div class="split"><div class="identity"><b class="avatar shade1">${initials(m.name)}</b><div><strong>${esc(m.name)}</strong><small>VP · ${esc(vp)}</small></div></div>${self?"":btn("Assign task","task",m.id,"primary")}</div>
+   <div class="meter"><i style="width:${work.length?done/work.length*100:0}%"></i></div>
+   <small>${done} of ${work.length} tasks complete · ${work.filter(late).length} overdue</small>
+   ${cards||'<p class="sub">No tasks assigned yet.</p>'}</section>`;
+ }).join("");
+ return `<section class="metricstrip teamStats">${[["Members",members.length],["Open tasks",jobs.length-closed],["Completed",closed],["Overdue",jobs.filter(late).length]].map(([k,n])=>`<div><span>${k}</span><b>${n}</b></div>`).join("")}</section>
+ <div class="split teamTools"><h2>${self?"My assignments":admin?"Member progress":"My team"}</h2>${admin?`<select id="teamVP" aria-label="Filter by VP"><option value="">All VPs</option>${vps.map(v=>`<option value="${v.id}" ${teamVP===v.id?"selected":""}>${esc(v.name)}</option>`).join("")}</select>`:btn("Refresh","refresh")}</div>
+ <div class="teams">${list||`<div class="surface"><h2>No members yet</h2><p>${admin?"Add a user and choose their VP to start assigning tasks.":"Zied can add members to your team from Users."}</p></div>`}</div>`;
+}
+function userPage(){
+ const people=state.team.people;
+ return `<section class="surface accounts"><div class="split"><h2>Workspace access</h2>${btn("Refresh","refresh")}</div>
+ ${people.map(p=>`<div class="account"><div class="identity"><b class="avatar shade0">${initials(p.name)}</b><div><strong>${esc(p.name)}</strong><small>${esc(p.email)}</small></div></div>
+ <div><b>${esc(p.role)}</b><small>${p.disabled?"Access removed":esc(people.find(x=>x.id===p.vp)?.name||"")}</small></div>
+ <div class="buttons">${p.role==="Admin"?"Protected":p.disabled?btn("Restore","restoreUser",p.id):`${p.role==="Member"?btn("Change VP","transfer",p.id):""}${btn(p.role==="Member"?"Delete":"Remove access","removeUser",p.id,"textAction")}`}</div></div>`).join("")}</section>`;
+}
+function teamDialog(action,id){
+ const {people,tasks}=state.team;
+ const person=people.find(x=>x.id===id);
+ const task=tasks.find(x=>x.id===id);
+ const vpPicker=`<label class="wide">Responsible VP<select name="vp" required><option value="">Select VP</option>${people.filter(x=>x.role==="VP"&&!x.disabled).map(x=>`<option value="${x.id}" ${x.id===(person?.vp||teamVP)?"selected":""}>${esc(x.name)}</option>`).join("")}</select></label>`;
+ const form=content=>`<div class="fields">${content}</div>`;
+ const save=async (kind,fields)=>{
+   await remote(kind,fields);
+   $("dialog").close();
+   if(kind==="removeUser"||kind==="transfer"||kind==="createMember")teamVP="";
+   $("notice").textContent="Saved. Refreshing team…";
+   try{await refresh();render();$("notice").textContent="Team updated.";}
+   catch{$("notice").textContent="Saved. Refresh to see the latest changes.";}
+ };
+ if(action==="createMember")return modal("Add member",form(field("name","","text","Full name",true)+field("email","","email","Email",true)+vpPicker+'<label class="wide">Private password<input name="password" autocomplete="new-password" type="password" required minlength="12" maxlength="128" placeholder="At least 12 characters"></label>')+'<p class="sub">Share the login privately. Members see only their own tasks.</p>',v=>save(action,v),"Create account");
+ if(action==="transfer")return modal("Change VP · "+person.name,form(vpPicker)+"<p>Current tasks and notes move with this member.</p>",v=>save(action,{person:id,...v}));
+ if(action==="task")return modal("Assign to "+person.name,form(field("title","","text","Task or partner objective",true)+field("due",today(),"date","Due date",true)),v=>save("assignTask",{person:id,...v}),"Assign task");
+ if(action==="progress")return modal(task.title,form(field("status",task.status,["To do","In progress","Done"],"Progress")+field("note","","area","Outcome or next step",true)),v=>save("updateTask",{task:id,person:task.person,revision:task.updates.length,...v}),"Post update");
+ const remove=action==="removeUser",permanent=person.role==="Member";
+ const label=remove?(permanent?"Delete account":"Remove access"):"Restore access";
+ modal(label,`<p>${esc(person.name)} · ${esc(person.email)}</p><p>${!remove?"Enable this account again?":permanent?"This permanently deletes this member’s login, tasks and updates.":"This signs them out and blocks access. Existing partner records remain intact."}</p>`,()=>save(action,{person:id}),label);
+}
+
 function render(){
  const rows=state.partners.filter(r=>r.ID),targets=rows.filter(r=>!funnel(r)),signed=rows.filter(won).length;
  $("crumb").textContent=views[view];
@@ -217,7 +276,15 @@ function render(){
    return;
  }
  $("syncStatus").textContent=live?"Google Sheets connected":"Device only";
- document.querySelector("nav").innerHTML=views.map((v,i)=>btn(v,"view",i,view===i?"active":"")).join("");
+ const tabs=state.role==="Member"?[5]:state.role==="Admin"?[0,1,2,3,4,5,6]:state.role==="VP"?[0,1,2,3,4,5]:[0,1,2,3,4];
+ if(!tabs.includes(view)){view=tabs[0];$("crumb").textContent=views[view];}
+ document.querySelector("nav").innerHTML=tabs.map(i=>btn(views[i],"view",i,view===i?"active":"")).join("");
+ $("syncStatus").textContent=view>=5?"Private team workspace":live?"Google Sheets connected":"Device only";
+ if(view>=5){
+   const title=view===6?"Users":state.role==="Member"?"My tasks":"Members";
+   $("content").innerHTML=`<div class="head"><div><p class="kicker">${view===6?"Administration":"Team workspace"}</p><h1>${title}</h1></div>${state.role==="Admin"?btn("Add user","createMember","","primary"):""}</div>${view===6?userPage():teamPage()}`;
+   return;
+ }
  const label=["Prospecting","Pipeline","Schedule","History","Team overview"][view];
  const headings=["Target list","Sales funnel","Follow-ups","Activity log","Performance"];
  const tabData=[["Target list",targets.length],["In the funnel",rows.length-targets.length],["Follow-ups",rows.filter(due).length],["Signed",signed]];
@@ -259,6 +326,7 @@ function outreach(r,type){
 function workspace(){
  if(window.BCX_LOCAL)return modal("Offline copy","Edits in this file stay on this device.");
  if(live){
+   if(view>=5)return modal("Team workspace",`<p>Signed in as ${esc(member)} · ${esc(state.role)}</p>${btn("Sign out","logout")}`);
    modal("Team workspace",`<p>Signed in as ${esc(member)}. Changes save automatically to Google Sheets.</p><p class="sub"><a href="${workbook}" target="_blank" rel="noopener">Open workbook ↗</a></p>${btn("Sign out","logout")}`);
    return;
  }
@@ -281,6 +349,7 @@ document.addEventListener("click",async e=>{
  $("notice").textContent="";
  try{
  switch(action){
+ case "createMember":case "transfer":case "removeUser":case "restoreUser":case "task":case "progress":teamDialog(action,id);break;
  case "close":$("dialog").close();break;
  case "view":switchView(+id);break;
  case "metric":
@@ -305,7 +374,7 @@ document.addEventListener("click",async e=>{
  case "assign":edit(r,true);break;
  case "refresh":await refresh();render();break;
  case "workspace":workspace();break;
- case "logout":await remote("logout");member="";live=false;state=localState();$("dialog").close();switchView(0);break;
+ case "logout":teamVP="";await remote("logout");member="";live=false;state=localState();$("dialog").close();switchView(0);break;
  case "goal":{
  const t=state.targets.find(x=>x.Department===id);
  modal(id+" · "+t["Department owner"],'<div class="fields">'+field("Signed target",t["Signed target"],"number")+'</div>',v=>saveRecord("targets",t,{...t,...v}));break;
@@ -320,7 +389,7 @@ document.addEventListener("input",e=>{
 });
 document.addEventListener("change",async e=>{
  const {id,value}=e.target;
- if(id==="owner")owner=value;else if(id==="dept")dept=value;else if(id==="stage")stage=value;else return;
+ if(id==="teamVP")teamVP=value;else if(id==="owner")owner=value;else if(id==="dept")dept=value;else if(id==="stage")stage=value;else return;
  page=0;render();
 });
 function startGlobe(){
@@ -387,7 +456,7 @@ $("signin").onsubmit=async e=>{
  try{
    await signIn($("email").value.trim(),$("password").value);
    $("password").value="";
-   switchView(state.role==="Supervisor"?4:0);
+   switchView(state.role==="Member"?5:["Admin","LCP"].includes(state.role)?4:0);
  }catch(error){$("loginError").textContent=error.message;}
  finally{button.disabled=false;button.textContent="Sign in ↗";}
 };
@@ -398,7 +467,7 @@ if(!window.BCX_LOCAL){
  button.disabled=true;
  remote("read").then(next=>{
    member=next.member;state=next;live=true;
-   switchView(state.role==="Supervisor"?4:0);
+   switchView(state.role==="Member"?5:["Admin","LCP"].includes(state.role)?4:0);
  }).catch(error=>{if(error.status!==401&&location.protocol!=="file:")$("loginError").textContent="Unable to restore your session. Sign in to reconnect.";})
  .finally(()=>{button.disabled=false;});
 }
@@ -416,7 +485,7 @@ async function checkForTeamChanges(){
       state=snapshot;
       render();
     }
-    $("syncStatus").textContent="Google Sheets connected";
+    $("syncStatus").textContent=view>=5?"Private team workspace":"Google Sheets connected";
   }catch{
     if(live)$("syncStatus").textContent="Refresh failed · Retrying";
   }finally{refreshing=false;}

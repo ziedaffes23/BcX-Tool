@@ -299,3 +299,31 @@ button.textAction:hover,button.late:hover{background:#ffdada}
  .reportgrid{gap:12px;margin:12px 0}
 }
 @media(prefers-reduced-motion:reduce){.column i,.meter i{animation:none}}
+.teamStats>div{display:grid;gap:5px;padding:20px;border-right:1px solid #ffffff22;font-size:13px}
+.teamStats>div:last-child b{color:#ff6868}
+.teamTools{margin:20px 0 14px}
+.teamTools select{max-width:52%;width:auto}
+.teams{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,410px),1fr));align-items:start;gap:16px}
+.teamCard,.accounts,.job{overflow-wrap:anywhere}
+.teamCard .meter{margin-top:18px}
+.teamCard small,.account small{display:block}
+.job,.account{border-top:1px solid #eee;margin-top:15px;padding-top:15px}
+.job .split+.split{margin-top:9px}
+.job details{font-size:13px;margin-top:10px}
+.job summary{cursor:pointer;color:#a01820}
+.job p{background:#f7f7f8;border-radius:10px;padding:12px;white-space:pre-wrap}
+.statusTag{font-size:11px;font-weight:600;border-radius:30px;padding:5px 9px;background:#eeeef6;white-space:nowrap}
+.statusTag.done{background:#e0f6ee;color:#02664b}
+.statusTag.miss{background:#ffe9e9;color:#95151a}
+.account{display:grid;grid-template-columns:1.3fr 1fr 1fr;align-items:center;gap:12px;font-size:14px}
+.account .buttons{justify-content:end}
+.teamCard button{flex:none;font-size:12px;padding:8px 11px}
+@media(max-width:850px){.account{grid-template-columns:1fr auto}.account .buttons{grid-column:1/-1;justify-content:start}}
+@media(max-width:650px){
+ #desk nav:has(button:nth-child(6)){display:grid;grid-template-columns:repeat(4,1fr)}
+ #desk nav:has(button:nth-child(6)) button{font-size:11px}
+ .teamStats>div{padding:12px 16px}
+ .accounts .identity{min-width:0}
+ .account{grid-template-columns:minmax(0,1fr) minmax(68px,28%)}
+ .job .split{align-items:start}
+}

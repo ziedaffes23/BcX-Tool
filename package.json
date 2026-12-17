@@ -4,5 +4,8 @@
   "version": "1.0.0",
   "scripts": {
     "build": "node scripts/build.cjs"
+  },
+  "dependencies": {
+    "@vercel/blob": "^2.9.0"
   }
 }
