@@ -4,10 +4,17 @@ const baseTargets=[["iGT",PEOPLE[0]],["BD&EwA",PEOPLE[1]],["iGV",PEOPLE[2]]].map
 const workbook="https://docs.google.com/spreadsheets/d/"+BCX_CONFIG.sheetId+"/edit#gid=19502341";
 const storageKey=window.BCX_LOCAL?"bcx-outreach-private-v2":"bcx-outreach-device-v2";
 let memberKey=sessionStorage.getItem("bcx-member-key")||"",live=false,member="";
-const demoNames=["Atlas Learning Studio","Medina Design Lab","Olive Tree Collective"];
+const demoNames=["Atlas Learning Studio","Medina Design Lab","Olive Tree Collective","Cedar Systems","Blueport Labs","Noura Foundation","Studio Horizon","Palmworks","Kite Academy","Terra Partners","Forma Studio","Lighthouse Digital"];
 function initialState(){
   if(window.BCX_LOCAL)return structuredClone(window.BCX_LOCAL);
-  return {demo:true,partners:demoNames.map((Name,i)=>({ID:"sample-"+i,Name,City:"Sfax",Owner:"",Department:baseTargets[i].Department,"Funnel Stage":"LEAD",Status:"ACTIVE"})),targets:structuredClone(baseTargets),activities:[]};
+  const partners=demoNames.map((Name,i)=>({
+    ID:"sample-"+i,Name,City:["Sfax","Tunis","Sousse"][i%3],
+    Owner:i%4===1?"":PEOPLE[i%3],Department:baseTargets[i%3].Department,
+    Field:["Education","Design","Social impact","Technology"][i%4],
+    Priority:["HIGH","MEDIUM","LOW"][i%3],Email:"team@"+Name.split(" ")[0].toLowerCase()+".example",
+    "Funnel Stage":i<8?"LEAD":i===11?"CONTRACT_SIGNED":"CONTACTED",Status:"ACTIVE"
+  }));
+  return {demo:true,partners,targets:structuredClone(baseTargets),activities:[]};
 }
 function localState(){return JSON.parse(localStorage.getItem(storageKey)||"null")||initialState();}
 let state=localState();
