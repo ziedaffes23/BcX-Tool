@@ -27,8 +27,14 @@ async function remote(action,data={}){
 }
 async function refresh(){if(live){const next=await remote("read");state=next;member=next.member;}else state=localState();}
 async function signIn(key){memberKey=key;const next=await remote("read");member=next.member;state=next;live=true;sessionStorage.setItem("bcx-member-key",key);}
+async function commitToSheet(action,payload){
+  const result=await remote(action,payload);
+  if(result?.saved!==true)throw Error("Google Sheets did not confirm the update. Refresh before retrying.");
+  try{await refresh();}
+  catch{throw Error("Saved to Google Sheets. Close this form and refresh to reload the team list.");}
+}
 async function saveRecord(kind,original,next){
-  if(live){await remote("save",{kind,original,next});await refresh();return;}
+  if(live){await commitToSheet("save",{kind,original,next});return;}
   const fresh=localState(),id=kind==="partners"?"ID":"Department",index=fresh[kind].findIndex(x=>x[id]===next[id]),current=fresh[kind][index];
   if(Boolean(original)!==Boolean(current))throw Error("Record changed. Refresh and reopen it.");
   const merged={...current};
@@ -41,7 +47,7 @@ async function saveRecord(kind,original,next){
   localStorage.setItem(storageKey,JSON.stringify(fresh));state=fresh;
 }
 async function contact(action){
-  if(live){await remote("contact",action);await refresh();return;}
+  if(live){await commitToSheet("contact",action);return;}
   if(action.type==="Email")throw Error("Sign into the team workspace to send an email.");
   const next=localState(),r=next.partners.find(x=>x.ID===action.partnerId);
   if(!r?.Owner||r.Owner!==action.owner)throw Error("Assign the target to a VP before recording outreach.");

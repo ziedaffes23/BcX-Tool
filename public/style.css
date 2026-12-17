@@ -36,3 +36,13 @@ dialog{border:0;border-radius:20px;padding:26px;color:var(--ink);width:min(650px
 @media(max-width:850px){.stats{grid-template-columns:1fr 1fr}.deptgrid{grid-template-columns:1fr}table,tbody{display:block}thead{display:none}tbody tr{display:grid;grid-template-columns:1fr auto;gap:11px 6px;padding:16px;border-top:1px solid var(--line)}td,td:first-child,td:last-child{padding:0;border:0}.partner{min-width:0}.owner{grid-row:2;grid-column:2;min-width:0;max-width:140px}.department,.next{grid-column:2;grid-row:1;justify-self:end}.outreach{grid-column:1/-1}.latest{grid-column:1/-1}.tile-actions button span{display:inline}.tile-actions .chevron span{display:none}.tile-actions .chevron{margin-left:auto}.toolbar select{max-width:46%;flex:1}.searchbox{flex-basis:100%}.scroll{overflow:visible}.bottom{border-top:1px solid var(--line);padding-top:10px}.contactcell{min-width:0}.contactcell small{max-width:45vw}}
 @media(max-width:530px){main{padding-inline:12px}.kicker{display:none}h1{font-size:27px}.primary{padding:9px 12px}header>span{font-size:11px}header button{font-size:11px;padding:6px}.stats{gap:8px;margin-bottom:12px}.stat{padding:10px 12px}.stat small{font-size:11px}.stathead{font-size:12px}.stathead b{height:25px;width:25px;border-radius:7px}.stat strong{font-size:28px}.toolbar,.panel>.row,.bottom{margin-inline:13px}h2{font-size:16px}.fields,.detailgrid{grid-template-columns:1fr}dialog{padding:18px}.assigned{max-width:108px}.panel>.row button span{display:none}.toolbar{gap:6px}.toolbar select{padding-inline:6px}}
 @media(max-width:1050px){nav button{flex:none}}@media(max-width:530px){nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}nav button,nav button:last-child{font-size:12px;padding:8px 2px;justify-content:center}nav button svg{display:none}header>span{display:none}header{justify-content:flex-end;height:42px}.toolbar select{max-width:100%}.partner>div{overflow-wrap:anywhere}.owner{justify-self:end}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stathead{gap:4px}.stathead b{flex:none}}
+
+.brand img{display:block;flex:none;background:white;border-radius:12px;object-fit:contain}
+.brand{margin-inline:0;gap:9px}
+.brand span{line-height:1.2}
+.brand small{margin-top:5px}
+@media(max-width:1210px){.brand img{width:50px;height:50px}}
+@media(max-width:1050px){.brand img{width:44px;height:44px;border-radius:8px}}
+#connection[data-live=true]:before{background:#07976a}
+#connection[data-live=false]:before{background:#de9105}
+#connection[data-live=false]{color:#674512}

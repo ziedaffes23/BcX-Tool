@@ -91,11 +91,12 @@ function performance(){
 function render(){
  const rows=state.partners.filter(r=>r.ID),targets=rows.filter(r=>!funnel(r)),signed=rows.filter(won).length;
  $("crumb").textContent=views[view];
- $("connection").textContent=live?member+" · Connected":state.demo?"Demo workspace":"Local workspace";
+ $("connection").dataset.live=String(live);
+ $("connection").textContent=live?member+" · Google Sheets":state.demo?"Demo · Join team":"Device only · Join team";
  document.querySelector("nav").innerHTML=views.map((v,i)=>btn(v,"view",i,view===i?"active":"")).join("")+btn("Switch workspace","workspace");
  $("content").innerHTML=`<div class="head"><div><p class="kicker">AIESEC in Thyna</p><h1>${views[view]}</h1></div>${btn("Add target","add","","primary")}</div>
  <div class="stats">${stat("Target list",targets.length,targets.filter(r=>!r.Owner).length+" awaiting assignment")}${stat("In the funnel",rows.length-targets.length,"Including signed partners")}${stat("Follow-ups",rows.filter(due).length,rows.filter(r=>due(r)&&r["Next follow-up"]<=today()).length+" due by today")}${stat("Signed",signed,rate(signed,rows.length)+" overall conversion")}</div>
- ${state.demo?'<div class="msg">Showing sample partners. '+btn("Open private register","workspace")+'</div>':""}
+ ${state.demo?'<div class="msg">Demo data · Changes stay on this device. '+btn("Open workspace","workspace")+'</div>':""}
  ${view<3?directory():view===3?'<div class="panel"><div class="row spread"><h2>Outreach history</h2>'+btn("Refresh","refresh")+'</div>'+timeline([...state.activities].reverse())+'</div>':performance()}`;
 }
 function edit(r,assignOnly=false,resume=""){
@@ -139,9 +140,11 @@ async function unlock(code){
  localStorage.setItem(storageKey,JSON.stringify(data));live=false;state=data;switchView(0);
 }
 function workspace(){
- const source=live?"Connected as "+esc(member):"Local edits are stored in this browser.";
+ const source=live?"Signed in as "+esc(member)+". Changes save automatically to the LC workbook.":"Enter your VP key to open the shared Google Sheets workspace.";
  modal("Open workspace",`<p>${source}</p><p class="sub"><a href="${workbook}" target="_blank" rel="noopener">Open Google Sheets ↗</a></p>
- ${live?btn("Sign out","logout"):`<div class="fields"><label>Private register file<input type="file" id="privateFile" accept=".bin"></label>${field("code","","password","Private list code or team key",true)}</div><p class="muted">Choose the private register and enter the list code to open contacts on this device. A team key connects to the Google Sheets service.</p>${state.demo?'<div class="sectionline">Or open a local partner CSV <input type="file" accept=".csv" id="csv"></div>':""}`}`,live?null:async values=>{
+ ${live?btn("Sign out","logout"):`<div class="fields">${field("code","","password","Team key or private list code",true)}</div>
+ <details><summary>Use a local copy instead</summary><p class="muted">Local changes stay on this device. Choose the encrypted register and enter its private list code above.</p>
+ <input type="file" id="privateFile" accept=".bin">${state.demo?'<p class="sectionline">Or open a local CSV</p><input type="file" accept=".csv" id="csv">':""}</details>`}`,live?null:async values=>{
  const code=values.code.trim();
  if(code.length===44){try{await unlock(code);}catch(e){throw Error(e.name==="OperationError"?"Invalid private list code.":e.message);}}
  else{await signIn(code);switchView(0);}
@@ -152,7 +155,7 @@ $("form").onsubmit=async e=>{
  e.preventDefault();if(!submitAction)return;
  const buttons=[...$("form").querySelectorAll("button")],values=Object.fromEntries(new FormData(e.target));
  buttons.forEach(b=>b.disabled=true);
- try{const resume=await submitAction(values);$("dialog").close();render();if(resume)resume();$("notice").textContent=live?"Shared workspace updated.":"Local workspace updated.";}
+ try{const resume=await submitAction(values);$("dialog").close();render();if(resume)resume();$("notice").textContent=live?(values.code?"Connected to Google Sheets.":"Saved to Google Sheets."):"Device only · Edits stay in this browser.";}
  catch(err){$("error").textContent=err.message;}
  finally{buttons.forEach(b=>b.disabled=false);}
 };
@@ -195,5 +198,14 @@ document.addEventListener("change",async e=>{
  page=0;render();
 });
 render();
-if(memberKey)signIn(memberKey).then(render).catch(e=>{$("notice").textContent=e.message;});
+if(memberKey){
+ $("content").textContent="Opening Google Sheets…";
+ signIn(memberKey).then(render).catch(e=>{
+   sessionStorage.removeItem("bcx-member-key");
+   render();
+   $("notice").textContent=e.message;
+   workspace();
+ });
+}
+
 
