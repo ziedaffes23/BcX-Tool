@@ -48,7 +48,7 @@ function field(name,v="",type="text",title=name,required=false){
 function modal(title,body,action,label="Save changes"){
  submitAction=action;
  $("dialog").classList.toggle("drawer",!action&&body.includes("detailgrid"));
- $("form").innerHTML=`<div class="modalhead"><h2>${esc(title)}</h2>${btn("×","close")}</div>${body}<p class="error" role="alert" id="error"></p>${action?`<div class="bottom">${btn("Cancel","close")}<button class="primary" type="submit">${esc(label)}</button></div>`:""}`;
+ $("form").innerHTML=`<div class="modalhead"><h2>${esc(title)}</h2>${btn("×","close","","dismiss")}</div>${body}<p class="error" role="alert" id="error"></p>${action?`<div class="bottom">${btn("Cancel","close")}<button class="primary" type="submit">${esc(label)}</button></div>`:""}`;
  if(!$("dialog").open)$("dialog").showModal();
  $("dialog").scrollTop=0;
 }
@@ -86,13 +86,13 @@ function directory(){
  if(view===2&&overdueOnly)rows=rows.filter(isOverdue);
  if(view===2)rows.sort((a,b)=>a["Next follow-up"].localeCompare(b["Next follow-up"]));
  if(view===1)rows.sort((a,b)=>(events(b)[0]?.["Recorded at"]||"").localeCompare(events(a)[0]?.["Recorded at"]||""));
- rows=rows.filter(r=>(!owner||(r.Owner||"Unassigned")===owner)&&(!dept||r.Department===dept)&&(!stage||r["Funnel Stage"]===stage)&&[r.Name,r.Email,r.Phone,r.City,r.Field,r.Owner].join(" ").toLowerCase().includes(query.toLowerCase()));
+ rows=rows.filter(r=>(!owner||(r.Owner||"Unassigned")===owner)&&(!dept||r.Department===dept)&&(!stage||(funnel(r)&&(!r["Funnel Stage"]||r["Funnel Stage"]==="LEAD")?"CONTACTED":r["Funnel Stage"])===stage)&&[r.Name,r.Email,r.Phone,r.City,r.Field,r.Owner].join(" ").toLowerCase().includes(query.toLowerCase()));
  page=Math.min(page,Math.max(0,Math.ceil(rows.length/15)-1));
- return `<div class="panel"><div class="row spread"><h2>${overdueOnly?"Overdue follow-ups":["Ready for outreach","Contacted partners","Next actions"][view]} <span class="count">${rows.length}</span></h2>${btn("Refresh","refresh")}</div>
+ return `<div class="panel"><div class="row spread"><h2>${overdueOnly?"Overdue follow-ups":["Ready for outreach","Contacted partners","Next actions"][view]} <span class="count">${rows.length}</span></h2><div class="buttons">${view===1?`<div class="segmented">${["board","list"].map(x=>btn(x==="board"?"Board":"List","layout",x,x===layout?"chosen":"")).join("")}</div>`:""}${btn("Refresh","refresh")}</div></div>
  <div class="toolbar">${overdueOnly?btn("Show all dates","view",2):""}<div class="searchbox">${icon("search")}<input id="query" aria-label="Search partners" value="${esc(query)}" placeholder="Search names, phone, email, city…"></div>${filters("All VPs","owner",["Unassigned",...PEOPLE],owner)}${filters("Departments","dept",baseTargets.map(t=>t.Department),dept)}${view===1?filters("Stages","stage",Object.keys(stages).slice(1),stage):""}</div>
- <div class="scroll"><table><thead><tr><th>Partner</th><th>Contact</th><th>Assigned VP</th>${view?"<th>Latest activity</th><th>Next date</th>":"<th>Dept.</th>"}<th>Outreach</th></tr></thead><tbody>${rows.slice(page*15,page*15+15).map(row).join("")}</tbody></table></div>
+ ${view===1&&layout==="board"&&rows.length?board(rows):view===2?agenda(rows.slice(page*15,page*15+15)):`<div class="scroll"><table><thead><tr><th>Partner</th><th>Contact</th><th>Assigned VP</th>${view?"<th>Latest activity</th><th>Next date</th>":"<th>Dept.</th>"}<th>Outreach</th></tr></thead><tbody>${rows.slice(page*15,page*15+15).map(row).join("")}</tbody></table></div>`}
  ${rows.length?"":emptyView()}
- <div class="bottom" style="display:${rows.length>15?"flex":"none"}"><span>Page ${page+1} of ${Math.max(1,Math.ceil(rows.length/15))}</span><div>${page?btn("Previous","prev"):""} ${rows.length>(page+1)*15?btn("Next","next"):""}</div></div></div>`;
+ <div class="bottom" style="display:${rows.length>15&&!(view===1&&layout==="board")?"flex":"none"}"><span>Page ${page+1} of ${Math.max(1,Math.ceil(rows.length/15))}</span><div>${page?btn("Previous","prev"):""} ${rows.length>(page+1)*15?btn("Next","next"):""}</div></div></div>`;
 }
 let period=7;
 const tunisDay=new Intl.DateTimeFormat("sv-SE",{timeZone:"Africa/Tunis"});
@@ -108,13 +108,13 @@ function activityChart(days,items){
    const label=new Date(day+"T12:00:00Z").toLocaleDateString("en-GB",{month:"short",day:"numeric"});
    const tick=period===7||i===period-1||i%Math.ceil(period/5)===0&&period-i>3;
    return `<button type="button" class="column" data-action="day" data-id="${day}" aria-label="${label}, ${values[i]} activities">
-    <i style="height:${values[i]/peak*100}%;animation-delay:${i*12}ms"></i><span>${tick?label:""}</span>
+    <i style="--value:${values[i]/peak*100}%;animation-delay:${i*12}ms"></i><span>${tick?label:""}</span>
     <b>${label} · ${values[i]}</b></button>`;
  }).join("");
  const lines=Array.from({length:5},(_,i)=>`<div class="gridline"><span>${peak-i*peak/4}</span></div>`).join("");
  return `<section class="surface trend"><div class="split"><h2>Outreach volume</h2><div class="segmented">${[7,14,30].map(n=>btn(n+"D","period",n,n===period?"chosen":"")).join("")}</div></div>
  <div class="periodtotal"><strong>${items.length}</strong> activities in ${period} days</div>
- <div class="plot"><div class="lines">${lines}</div><div class="series">${bars}</div>
+ <div class="plot"><div class="lines">${lines}</div>${view===7?lineGraph(values,peak):""}<div class="series">${bars}</div>
  ${items.length?"":'<span class="no-volume">No outreach in this period</span>'}</div></section>`;
 }
 function goalRows(targets,partners){
@@ -158,56 +158,20 @@ function performance(){
  const {days,items}=reportEvents();
  const contacted=partners.filter(funnel).length;
  const late=partners.filter(isOverdue).length;
- return `<section class="scoreboard">
-  <canvas id="ribbon" aria-hidden="true"></canvas>
+ return `<div class="analytics"><section class="scoreboard">
+
   <div class="scorebody"><div class="overline">Signed partnerships</div>
-  <div class="score">${signed}<span>${goal===null?"signed":"/ "+goal}</span></div>
-  <div class="scorehint">${goal===null?(left+" department "+(left===1?"goal":"goals")+" to set"):goal?rate(signed,goal)+" achieved · "+Math.max(0,goal-signed)+" remaining":"Term target set to zero"}</div></div>
+  ${gauge(signed,goal)}<div class="scorehint">${goal===null?(left+" department "+(left===1?"goal":"goals")+" to set"):goal?rate(signed,goal)+" achieved · "+Math.max(0,goal-signed)+" remaining":"Term target set to zero"}</div></div>
   <div class="scorefoot">
     <button data-action="view" data-id="0"><span>Untouched targets ↗</span><b>${partners.length-contacted}</b></button>
     <button data-action="view" data-id="1"><span>In funnel ↗</span><b>${contacted}</b></button>
     <div><span>Overall conversion</span><b>${rate(signed,partners.length)}</b></div>
     <button data-action="late" data-id=""><span>Overdue ↗</span><b>${late}</b></button>
   </div></section>
-  <div class="reportgrid">${activityChart(days,items)}${goalRows(targets,partners)}</div>
+  ${activityChart(days,items)}</div>${goalRows(targets,partners)}
   ${teamTable(items)}`;
 }
-function drawRibbon(){
- const canvas=$("ribbon");
- if(!canvas)return;
- const ctx=canvas.getContext("2d");
- const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
- let start;
- function draw(now){
-   if(!canvas.isConnected)return;
-   start??=now;
-   const t=reduced?1:Math.min((now-start)/1800,1);
-   const w=canvas.clientWidth,h=canvas.clientHeight;
-   const dpr=Math.min(devicePixelRatio,2);
-   if(!w||!h)return;
-   if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){
-     canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
-   }
-   ctx.setTransform(dpr,0,0,dpr,0,0);
-   ctx.clearRect(0,0,w,h);
-   const grad=ctx.createLinearGradient(0,0,w,0);
-   for(const [at,color] of [[0,"#ff2c2c00"],[.32,"#e61528"],[.62,"#ff8370"],[.77,"#ff2c2c"],[1,"#f00028"]])grad.addColorStop(at,color);
-   ctx.strokeStyle=grad;
-   const shift=.15*(1-t)**3;
-   for(let i=0;i<76;i++){
-     const f=i/75;
-     ctx.beginPath();
-     ctx.moveTo(0,h*(.98-f*.3));
-     ctx.bezierCurveTo(w*.32,h*(.98-f*1.48+shift),w*.37,h*(.12+f*1.55),w*.61,h*(.53-f*.35+shift));
-     ctx.bezierCurveTo(w*.8,h*(-.41+f*.72),w*.9,h*(.46-f*.6),w*1.05,h*(.06+f*.89));
-     ctx.lineWidth=.6+Math.pow(Math.sin(f*7),4)*1.2;
-     ctx.stroke();
-   }
-   if(t<1)requestAnimationFrame(draw);
- }
- requestAnimationFrame(draw);
-}
-
+let layout="board";
 function teamPage(){
  const {people,tasks,manager}=state.team;
  const admin=state.role==="Admin",self=state.role==="Member";
@@ -223,7 +187,7 @@ function teamPage(){
   const cards=work.map(t=>`<article class="job">
    <div class="split"><strong>${esc(t.title)}</strong><span class="statusTag ${late(t)?"miss":t.status==="Done"?"done":""}">${esc(t.status)}</span></div>
    <div class="split"><small>${late(t)?"Overdue":"Due"} ${esc(t.due)} · Assigned by ${esc(t.by)}</small>${admin?btn("Manage","manage",t.id):btn("Update","progress",t.id)}</div>
-   ${t.updates.length?`<details><summary>${t.updates.length} updates · ${esc(date(t.updates[0].at))}</summary>${t.updates.map(u=>`<p><small>${esc(u.by)} · ${esc(date(u.at))} · ${esc(u.status)}</small><br>${esc(u.note)}</p>`).join("")}</details>`:""}
+   ${t.updates.length?`<details><summary>${t.updates.length} ${t.updates.length===1?"update":"updates"} · ${esc(date(t.updates[0].at))}</summary>${t.updates.map(u=>`<p><small>${esc(u.by)} · ${esc(date(u.at))} · ${esc(u.status)}</small><br>${esc(u.note)}</p>`).join("")}</details>`:""}
   </article>`).join("");
   return `<section class="surface teamCard"><div class="split"><div class="identity"><b class="avatar shade1">${initials(m.name)}</b><div><strong>${esc(m.name)}</strong><small>VP · ${esc(vp)}</small></div></div>${self?"":btn("Assign task","task",m.id,"primary")}</div>
    <div class="meter"><i style="width:${work.length?done/work.length*100:0}%"></i></div>
@@ -266,38 +230,59 @@ function teamDialog(action,id){
  modal(label,`<p>${esc(person.name)} · ${esc(person.email)}</p><p>${!remove?"Enable this account again?":permanent?"This permanently deletes this member’s login, tasks and updates.":"This signs them out and blocks access. Existing partner records remain intact."}</p>`,()=>save(action,{person:id}),label);
 }
 
-function coast(){
- const waves=Array.from({length:70},(_,i)=>`<path d="M${200+i*127%700} ${258+i*23%99}h${8+i%9*5}" opacity="${.12+i%6*.08}"/>`).join("");
- const windows=(x,y,n,g)=>Array.from({length:n},(_,i)=>`<path d="M${x+i*g} ${y}v-13a4 5 0 0 1 8 0v13z"/>`).join("");
- return `<svg class="coast" viewBox="0 0 980 360" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
- <defs>
- <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#ec2535"/><stop offset=".7" stop-color="#ff8657"/><stop offset="1" stop-color="#ffc786"/></linearGradient>
- <linearGradient id="water" x2="0" y2="1"><stop stop-color="#ff7750"/><stop offset="1" stop-color="#a51840"/></linearGradient>
- <linearGradient id="fade"><stop stop-color="#af0d2a"/><stop offset=".32" stop-color="#cc0f2b" stop-opacity=".93"/><stop offset=".69" stop-color="#ff2c2c" stop-opacity="0"/></linearGradient>
- <g id="palm" fill="#39152a"><path d="M0 0 Q-12 -73 6 -130 Q-4 -67 9 0Z"/>
- ${Array.from({length:10},(_,i)=>`<path transform="translate(5 -124) rotate(${i*30-40}) scale(${.74+i%4*.11})" d="M0 0Q34 -40 67 3Q49 -7 41 -6l-6 -6 1 6 -9 -3 -8 1Z"/>`).join("")}</g>
- </defs>
- <path fill="url(#sky)" d="M0 0h980v360H0z"/>
- <g class="sun"><circle cx="610" cy="161" r="102" fill="#ffd286" opacity=".21"/><circle cx="610" cy="161" r="85" fill="#ffe2a3"/></g>
- <path fill="#e85a4a" d="M270 241q142-72 228-23l60 6 94 23 126-67 202-28v123H270Z"/>
- <path fill="#c33543" d="M250 195l116-6 71 32 91 12 63 19 153-25 92-49 144 45v45H250Z"/>
- <path fill="url(#water)" d="M0 250h980v110H0z"/>
- <g stroke="#ffe2b3" stroke-width="1.6">${waves}<path d="M535 251h136m-96 6h70m-84 7h86m-50 8h44m-72 7h44m-13 6h56m-73 11h40"/></g>
- <g fill="#781735"><path d="M640 260l50-17 43-1 19-9 228-13v72l-174-6-55-19z"/>
- <path d="M770 230v-88h52v38h24v-58h58v41h76v84Z"/>
- <path d="M818 196v-34a22 22 0 0 1 44 0v38zM840 148v-23" stroke="#781735" stroke-width="3"/></g>
- <g fill="#ffad71"><path d="M739 247h-35l8-128h21z"/><path d="M682 248v-39h42v39zM748 244v-53h37v53z"/></g>
- <path fill="#ae1d39" d="M721 120h14l10 128h-22zM779 191h23v53h-23z"/>
- <path fill="#761331" d="M707 146h30l1 14h-32zM705 183h35l1 15h-37zM698 112h47v7h-47zM706 107V83h31v24h-5V87h-21v20zM699 83l22-18 23 18Z"/>
- <path d="M701 112V101h41v11m-21-47V49" fill="none" stroke="#761331" stroke-width="2"/>
- <circle fill="#fff2ae" cx="721" cy="95" r="7"/>
- <g fill="#45152d">${windows(690,240,2,14)}${windows(754,225,2,12)}<path d="M760 272v-49h58v-23h40v-21h122v181H534l101-27 38-21 62-15z"/></g>
- <path fill="#f1684b" d="M804 268v-77h44v77Z"/><path fill="#ffac70" d="M848 191h33v78h-33Z"/>
- <g fill="#671633">${windows(811,220,2,16)}${windows(854,220,2,13)}${windows(814,252,2,15)}</g>
- <use href="#palm" transform="translate(918 261) scale(1.45)"/><use href="#palm" transform="translate(858 273) scale(.72)"/>
- <path fill="#30142a" d="M738 310l59-40 91-18 92-42v150H490l130-24z"/>
- <g fill="none" stroke="#59152a" stroke-width="3" stroke-linecap="round" class="birds"><path d="M491 101q11-3 17 7 3-11 15-14M535 64q10 0 15 8 5-10 16-12M568 105q6-2 12 5 3-7 11-10"/></g>
- <path fill="url(#fade)" d="M0 0h980v360H0z"/></svg>`;
+function sculpture(){
+ const paths=Array.from({length:108},(_,i)=>{
+  const a=i*Math.PI/108;
+  const y=174*Math.cos(a*2);
+  return `<ellipse cx="0" cy="${y}" rx="${242-72*Math.sin(a*2)}" ry="${98+42*Math.cos(4*a)}" transform="rotate(${i*1.667})" stroke="hsl(${353+i*.09} 100% ${48+23*Math.cos(a*5)}%)" stroke-opacity="${.65+.32*Math.cos(a*2)}"/>`;
+ }).join("");
+ return `<svg class="sculpture" aria-hidden="true" viewBox="-355 -355 710 710"><g fill="none" stroke-width="1.5">${paths}</g></svg>`;
+}
+function gauge(signed,goal){
+ const ratio=goal?Math.min(1,signed/goal):0;
+ const ticks=Array.from({length:62},(_,i)=>{
+ const a=i*260/61-130;
+ return `<path d="M0 -85v${i%5?13:18}" stroke="${i<ratio*62?"#ff383e":"#393b41"}" stroke-width="4" transform="rotate(${a})"/>`;
+ }).join("");
+ return `<div class="gauge"><svg viewBox="-100 -96 200 162" aria-hidden="true">${ticks}</svg><div><b>${signed}</b><span>${goal===null?"Signed":"of "+goal+" signed"}</span></div></div>`;
+}
+function lineGraph(values,peak){
+ const point=(n,i)=>[1000*(i+.5)/values.length,180-180*n/peak];
+ let route="M"+point(values[0],0);
+ for(let i=1;i<values.length;i++){
+   const [x,y]=point(values[i],i),[u,v]=point(values[i-1],i-1),mid=(x+u)/2;
+   route+=` C${mid},${v} ${mid},${y} ${x},${y}`;
+ }
+ return `<svg class="curve" viewBox="0 0 1000 180" preserveAspectRatio="none" aria-hidden="true">
+ <defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="#ff2c2c" stop-opacity=".45"/><stop offset="1" stop-color="#ff2c2c" stop-opacity=".01"/></linearGradient></defs>
+ <path fill="url(#fill)" d="${route} V180 H${500/values.length} Z"/>
+ <path fill="none" d="${route}" stroke="#ff4149" stroke-width="3" vector-effect="non-scaling-stroke" pathLength="1"/></svg>`;
+}
+function board(rows){
+ const columns=Object.keys(stages).slice(1).filter(key=>!stage||stage===key);
+ return `${columns.length>1?'<div class="laneArrows"><button data-action="pan" data-id="-1" aria-label="Previous stage">←</button><button data-action="pan" data-id="1" aria-label="Next stage">→</button></div>':""}<div class="board" tabindex="0">${columns.map((key,i)=>{
+ const list=rows.filter(r=>(!r["Funnel Stage"]||r["Funnel Stage"]==="LEAD"?"CONTACTED":r["Funnel Stage"])===key);
+ return `<section class="lane" data-stage="${key}"><h3>${esc(stages[key])} <small>${list.length}</small></h3>${list.map(r=>`<button data-action="detail" data-id="${esc(r.ID)}"><small>${esc(r.Department||"No department")} · ${esc(r.Priority||"Normal")}</small><b>${esc(r.Name)}</b><span>${esc(r.Owner||"Unassigned")}</span><small class="${isOverdue(r)?"danger":""}">${esc(r["Next follow-up"]||r.City||"")}</small></button>`).join("")||'<div class="slot">No deals</div>'}</section>`;
+ }).join("")}</div>`;
+}
+function agenda(rows){
+ let day="";
+ return `<div class="agenda">${rows.map(r=>{
+ const next=r["Next follow-up"];
+ const label=day===next?"":`<h3 class="${isOverdue(r)?"danger":""}">${next===today()?"Today":esc(next)} ${isOverdue(r)?" · Overdue":""}</h3>`;
+ day=next;
+ return label+`<div class="appointment"><div class="identity"><b class="avatar">${initials(r.Name)}</b><div>${btn(r.Name,"detail",r.ID,"name")}<small>${esc(r.Phone||r.Email||"No contact details")}</small></div></div><span>${esc(r.Owner||"Unassigned")}</span><span class="chip">${esc(stages[r["Funnel Stage"]]||"Target")}</span>${actionButtons(r)}</div>`;
+ }).join("")}</div>`;
+}
+function quickFind(){
+ modal("Search workspace",`<input type="search" id="finder" placeholder="Search partners and pages" aria-label="Search partners and pages" autocomplete="off"><section id="results"></section>`);
+ function results(){
+ const q=$("finder").value.toLowerCase().trim();
+ const pages=[...document.querySelectorAll("nav button")].filter(b=>b.textContent.toLowerCase().includes(q)).map(b=>btn(b.textContent,"jump",b.dataset.id));
+ const rows=state.partners.filter(r=>r.ID&&[r.Name,r.Owner,r.Email,r.Phone].join(" ").toLowerCase().includes(q)).slice(0,20);
+ $("results").innerHTML=pages.join("")+rows.map(r=>btn(r.Name+" · "+(r.Owner||"Unassigned"),"detail",r.ID)).join("")||"<p>No results</p>";
+ }
+ $("finder").oninput=results;$("finder").focus();results();
 }
 
 function overview(){
@@ -328,14 +313,13 @@ function overview(){
    <button class="miniGoal" data-action="goal" data-id="${esc(t.Department)}"><span>${n===""?"Set goal":count+" / "+esc(n)+" signed"}</span><div class="meter"><i style="width:${Number(n)?Math.min(100,count*100/n):0}%"></i></div></button>
    ${btn("Review","reviewVP",name)}</div>`;
  }).join("");
+ const report=reportEvents();
  const stats=[["Target list","All partners",rows.length,"allPartners",""],["Sales funnel","Open deals",active.length,"openDeals",""],["Signed","Signed",signed,"metric","3"],["Members","Members",members.length,"view","5"]];
  const feed=[...tasks.flatMap(t=>t.updates.map(u=>({at:u.at,name:u.by,label:u.status+" · "+t.title,action:"manage",id:t.id}))),...state.activities.filter(valid).map(e=>({at:e["Recorded at"],name:e["Responsible VP"],label:e.Type+" · "+e.Partner,action:"detail",id:e["Partner ID"]}))].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,6);
  return `<div class="overview">
- <section class="horizon">${coast()}<div class="intro"><div>${esc(new Date(today()+"T12:00Z").toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"}))}</div><h1>Welcome back, Zied.</h1>
- <p>${missing.length?"Set "+missing.length+" department "+(missing.length===1?"goal":"goals")+" to complete your term plan.":signed+" of "+quota+" partnerships signed this term."}</p>
- ${btn(missing.length?"Set goals":"Review performance",missing.length?"goals":"view","4")}</div></section>
- <div class="overviewStats">${stats.map(([symbol,label,value,action,id],i)=>`<button data-action="${action}" data-id="${id}"><i class="swatch sw${i}">${icon(symbol)}</i><span>${label}<b>${value}</b></span><em>↗</em></button>`).join("")}</div>
- <div class="adminGrid"><section class="surface leads"><div class="split"><h2>Department leads</h2>${btn("Performance","view",4,"quiet")}</div>${leadRows}</section>
+ <div class="head"><div><h1>Overview</h1><p>Welcome back, Zied · ${esc(new Date(today()+"T12:00Z").toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"}))}</p></div><div class="buttons">${btn("Refresh","refresh")}${btn("Manage goals","goals","","primary")}</div></div>
+ <div class="overviewStats">${stats.map(([symbol,label,value,action,id],i)=>`<button data-action="${action}" data-id="${id}">${i===0?sculpture():""}<i class="swatch sw${i}">${icon(symbol)}</i><span>${label}<b>${value}</b></span><em>↗</em></button>`).join("")}</div>
+ <div class="adminGrid">${activityChart(report.days,report.items)}<section class="surface leads"><div class="split"><h2>Department leads</h2>${btn("Performance","view",4,"quiet")}</div>${leadRows}</section>
  <section class="surface attention"><div class="split"><h2>Needs attention</h2>${icon("Activity log")}</div>
  ${issues.map(([symbol,n,label,action,id])=>`<button data-action="${action}" data-id="${id}">${icon(symbol)}<span>${label}</span><b class="${n?"alert":""}">${n}</b>${icon("detail")}</button>`).join("")}</section>
  <section class="surface recent"><div class="split"><h2>Latest updates</h2>${btn("Activity log","view",3,"quiet")}</div>${feed.map(f=>`<button data-action="${f.action}" data-id="${esc(f.id)}"><b>${esc(f.name)}</b><span>${esc(f.label)}</span><small>${esc(date(f.at))}</small></button>`).join("")||'<p class="sub">Calls, emails and task updates will appear here.</p>'}</section>
@@ -366,7 +350,8 @@ function render(){
  $("syncStatus").textContent=live?"Google Sheets connected":"Device only";
  const tabs=state.role==="Member"?[5]:state.role==="Admin"?[7,4,0,1,2,3,5,6]:state.role==="VP"?[0,1,2,3,4,5]:[0,1,2,3,4];
  if(!tabs.includes(view)){view=tabs[0];$("crumb").textContent=views[view];}
- document.querySelector("nav").innerHTML=tabs.map(i=>btn(views[i],"view",i,view===i?"active":"")).join("");
+ document.querySelector("nav").innerHTML=tabs.map(i=>(i===0?'<small>Pipeline</small>':i===5&&tabs.length>1?'<small>Team</small>':"")+btn(views[i],"view",i,view===i?"active":"")).join("");
+ $("content").dataset.view=view;
  $("syncStatus").textContent=[5,6].includes(view)?"Private team workspace":live?"Google Sheets connected":"Device only";
  if(view===7){$("content").innerHTML=overview();return;}
  if(view>=5){
@@ -374,13 +359,13 @@ function render(){
    $("content").innerHTML=`<div class="head"><div><p class="kicker">${view===6?"Administration":"Team workspace"}</p><h1>${title}</h1></div>${state.role==="Admin"?btn("Add user","createMember","","primary"):""}</div>${view===6?userPage():teamPage()}`;
    return;
  }
- const label=["Prospecting","Pipeline","Schedule","History","Team overview"][view];
+ const label=["Partners awaiting their first contact","Track every deal from contact to signature","Scheduled outreach by date","Conversations and outreach by the team","Conversions, department goals and VP activity"][view];
  const headings=["Target list","Sales funnel","Follow-ups","Activity log","Performance"];
  const tabData=[["Target list",targets.length],["In the funnel",rows.length-targets.length],["Follow-ups",rows.filter(due).length],["Signed",signed]];
- const strip=tabData.map(([name,count],i)=>`<button data-action="metric" data-id="${i}" class="${i===view?"selectedMetric":""}">${icon(i===1?"Sales funnel":name)}<span>${name}</span><b>${count}</b></button>`).join("");
- $("content").innerHTML=`<div class="head"><div><p class="kicker">${label}</p><h1>${headings[view]}</h1></div>${state.role==="Admin"?btn(view===4?"Edit goals":"Overview",view===4?"goals":"view",7,"primary"):btn("Add target","add","","primary")}</div>
- ${view===4?performance():`<div class="metricstrip">${strip}</div>`+(view<3?directory():'<div class="panel"><div class="row spread"><h2>Outreach history</h2>'+btn("Refresh","refresh")+'</div>'+timeline([...state.activities].reverse())+'</div>')}`;
- if(view===4)drawRibbon();
+ const strip=tabData.map(([name,count],i)=>`<button data-action="metric" data-id="${i}" class="${i===(view===1&&stage==="CONTRACT_SIGNED"?3:view===3?-1:view)?"selectedMetric":""}">${icon(i===1?"Sales funnel":name)}<span>${name}</span><b>${count}</b></button>`).join("");
+ $("content").innerHTML=`<div class="head"><div><h1>${headings[view]}</h1><p>${label}</p></div>${state.role==="Admin"?view===4?btn("Edit goals","goals","","primary"):view===0?btn("Unassigned","unassigned"):view===2?btn("Overdue","late"):view===1?btn("Open deals","openDeals"):"":btn("Add target","add","","primary")}</div>
+ ${view===4?performance():`<div class="metricstrip">${strip}</div>`+(view<3?directory():'<div class="panel"><div class="row spread"><h2>Outreach history</h2>'+btn("Refresh","refresh")+'</div>'+timeline([...state.activities].sort((a,b)=>Date.parse(b["Recorded at"])-Date.parse(a["Recorded at"])))+'</div>')}`;
+
 }
 function edit(r,assignOnly=false,resume=""){
  const record=r||{ID:crypto.randomUUID(),Status:"ACTIVE","Funnel Stage":"LEAD",Priority:"MEDIUM"};
@@ -454,6 +439,10 @@ document.addEventListener("click",async e=>{
  }
  case "manage":case "editMember":case "createMember":case "transfer":case "removeUser":case "restoreUser":case "task":case "progress":teamDialog(action,id);break;
  case "close":$("dialog").close();break;
+ case "finder":quickFind();break;
+ case "jump":$("dialog").close();switchView(+id);break;
+ case "pan":document.querySelector(".board").scrollBy({left:Number(id)*(document.querySelector(".lane").offsetWidth+12),behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});break;
+ case "layout":layout=id;page=0;render();break;
  case "view":switchView(+id);break;
  case "metric":
    if(id==="3"){switchView(1);stage="CONTRACT_SIGNED";render();}
@@ -512,7 +501,12 @@ $("signin").onsubmit=async e=>{
  }catch(error){$("loginError").textContent=error.message;}
  finally{button.disabled=false;button.textContent="Sign in ↗";}
 };
-document.querySelector(".poster").insertAdjacentHTML("beforeend",coast().replaceAll('id="','id="login-').replaceAll('url(#','url(#login-').replaceAll('href="#','href="#login-'));
+document.querySelector(".poster").insertAdjacentHTML("beforeend",sculpture());
+document.addEventListener("keydown",e=>{
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"&&!document.body.classList.contains("locked")&&!$("dialog").open){
+   e.preventDefault();quickFind();
+ }
+});
 render();
 if(!window.BCX_LOCAL){
  const button=$("submitLogin");
