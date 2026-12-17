@@ -140,7 +140,7 @@ async function unlock(code){
  localStorage.setItem(storageKey,JSON.stringify(data));live=false;state=data;switchView(0);
 }
 function workspace(){
- const source=live?"Signed in as "+esc(member)+". Changes save automatically to the LC workbook.":"Enter your VP key to open the shared Google Sheets workspace.";
+ const source=live?"Signed in as "+esc(member)+". Changes save automatically to the LC workbook.":"Enter your personal team key. Partner changes and outreach will save directly to the LC Thyna workbook.";
  modal("Open workspace",`<p>${source}</p><p class="sub"><a href="${workbook}" target="_blank" rel="noopener">Open Google Sheets ↗</a></p>
  ${live?btn("Sign out","logout"):`<div class="fields">${field("code","","password","Team key or private list code",true)}</div>
  <details><summary>Use a local copy instead</summary><p class="muted">Local changes stay on this device. Choose the encrypted register and enter its private list code above.</p>
@@ -206,6 +206,8 @@ if(memberKey){
    $("notice").textContent=e.message;
    workspace();
  });
+}else if(!window.BCX_LOCAL && state.demo){
+ workspace();
 }
 
 
