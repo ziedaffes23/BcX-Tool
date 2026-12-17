@@ -1,5 +1,5 @@
 const SPREADSHEET_ID = "1z1mDq9hf3hDdhuCxKNcwryuEYOFcAc2SnnJNbIslRlw";
-const MEMBERS = ["Adem Bahri","Abderrahmen Bouderbela","Fatma Guermazi"];
+const MEMBERS = ["Adem Bahri","Abderrahmen Bouderbala","Fatma Guermazi"];
 const TABLES = {
   partners:["BCX CRM Partners",["ID","Name","Department","Owner","Funnel Stage","Priority","Status","Next follow-up","Email","Phone","City","Type","Field","Notes","Pain Points","Proposed Solution","Location","AIESEC History","Products/Services","Goals/Motivations","Rejection Reason","Org ID","LC Name"]],
   targets:["BCX CRM Targets",["Department","Department owner","Signed target"]],
@@ -31,7 +31,9 @@ function readTable_(kind){
 function writeRow_(table,index,values){
   const row=index+2;
   if(row>table.sheet.getMaxRows())table.sheet.insertRowsAfter(table.sheet.getMaxRows(),row-table.sheet.getMaxRows());
-  table.sheet.getRange(row,1,1,table.headers.length).setRichTextValues([table.headers.map(h=>SpreadsheetApp.newRichTextValue().setText(String(values[h]??"")).build())]);
+  const cells=table.headers.map(h=>String(values[h]??""));
+  table.sheet.getRange(row,1,1,table.headers.length).setNumberFormat("@").setValues([cells.map(safeText_)]);
+  if(table.headers.includes("Phone"))writePhone_(table.sheet.getRange(row,table.headers.indexOf("Phone")+1),values.Phone);
 }
 function crmRequest(req){
   const keys=JSON.parse(PropertiesService.getScriptProperties().getProperty("BCX_MEMBERS")||"{}");
@@ -39,8 +41,14 @@ function crmRequest(req){
   if(req.action==="read")return {member,partners:readTable_("partners").rows,targets:readTable_("targets").rows,activities:readTable_("activities").rows};
   const lock=LockService.getScriptLock();lock.waitLock(20000);
   try{
-    if(req.action==="save")save_(req);
-    else if(req.action==="contact")contact_(req,member);
+    if(req.action==="save"){
+      save_(req);
+      if(req.kind==="partners")syncPartner_(req.next.ID);
+    }
+    else if(req.action==="contact"){
+      contact_(req,member);
+      syncPartner_(req.partnerId);
+    }
     else throw Error("Unknown action.");
     SpreadsheetApp.flush();return {saved:true};
   }finally{lock.releaseLock();}
@@ -59,7 +67,7 @@ function save_(req){
   const merged=Object.assign({},old||{});
   for(const h of t.headers){
     if(before&&(before[h]||"")===(next[h]||""))continue;
-    if(before&&(before[h]||"")!==(old[h]||""))throw Error("Another member edited this field. Refresh and reopen it.");
+    if(before&&(before[h]||"")!==(old[h]||"")&&(next[h]||"")!==(old[h]||""))throw Error("Another member edited this field. Refresh and reopen it.");
     merged[h]=String(next[h]||"");
   }
   writeRow_(t,index<0?t.rows.length:index,merged);
@@ -73,7 +81,7 @@ function contact_(req,member){
     if(existing.Delivery==="Pending"||existing.Delivery==="Check sent mail")throw Error("Check the sender’s sent mail before taking another action.");
     return;
   }
-  if(!/^[\w-]{12,100}$/.test(req.id)||!["Cold call","Email","Meeting","Follow-up"].includes(req.type))throw Error("Invalid outreach action.");
+  if(!/^[\w-]{12,100}$/.test(req.id)||!["Cold call","Email","Meeting","Physical Meeting","Virtual Meeting","Follow-up"].includes(req.type))throw Error("Invalid outreach action.");
   if(req.nextDate&&!/^\d{4}-\d{2}-\d{2}$/.test(req.nextDate))throw Error("Invalid follow-up date.");
   if(!String(req.output||"").trim())throw Error("Record the output or enter the email message.");
   const email=req.type==="Email",to=String(r.Email||"").trim();
@@ -92,4 +100,90 @@ function contact_(req,member){
   if(!r["Funnel Stage"]||r["Funnel Stage"]==="LEAD")r["Funnel Stage"]="CONTACTED";
   if(req.nextDate)r["Next follow-up"]=req.nextDate;
   writeRow_(p,p.rows.indexOf(r),r);
+}
+
+// Store the stable CRM identifier as a cell note so the template keeps its original columns.
+function mirrorRow_(sheet,nameColumn,width,id){
+  const count=sheet.getMaxRows()-3;
+  const range=sheet.getRange(4,1,count,width);
+  const notes=sheet.getRange(4,nameColumn,count,1).getNotes();
+  const marker="BCX partner "+id;
+  const found=notes.findIndex(row=>row[0]===marker);
+  if(found>=0)return found+4;
+  const rows=range.getDisplayValues(),formulas=range.getFormulas();
+  let last=-1;
+  rows.forEach((row,i)=>{if(row[nameColumn-1]||notes[i][0])last=i;});
+  let index=rows.findIndex((row,i)=>i>last && !formulas[i].slice(nameColumn===3?1:0).some(Boolean) && row.every((cell,j)=>{
+    if(nameColumn===3)return j===0||!cell||(j===8&&cell==="FALSE");
+    return !cell||([2,4,8,14].includes(j)&&cell==="FALSE")||([3,12].includes(j)&&cell==="Link");
+  }));
+  if(index<0){
+    sheet.insertRowsAfter(sheet.getMaxRows(),1);
+    index=count;
+    const target=sheet.getRange(index+4,1,1,width);
+    const template=sheet.getRange(4,1,1,width);
+    template.copyTo(target,SpreadsheetApp.CopyPasteType.PASTE_FORMAT,false);
+    target.setDataValidations(template.getDataValidations());
+  }
+  sheet.getRange(index+4,nameColumn).setNote(marker);
+  return index+4;
+}
+function writePhone_(cell,value){
+  const phone=String(value||"").trim();
+  if(/^[+]?[0-9 ()/.-]+$/.test(phone)){
+    // Keep international prefixes and leading zeros independent of spreadsheet locale.
+    cell.setNumberFormat("General").setFormula('="'+phone+'"');
+  }else{
+    cell.setNumberFormat("@").setValue(safeText_(phone));
+  }
+}
+function safeText_(text){
+  const s=String(text||"");
+  return /^[=+\-@]/.test(s)?"'"+s:s;
+}
+function syncPartner_(id){
+  const p=readTable_("partners").rows.find(r=>r.ID===id);
+  if(!p)throw Error("Partner unavailable for synchronization.");
+  const book=SpreadsheetApp.openById(SPREADSHEET_ID);
+  const log=readTable_("activities").rows.filter(e=>e["Partner ID"]===id&&["Sent","Recorded"].includes(e.Delivery));
+  const targets=book.getSheetByName("Partner Target");
+  const at=mirrorRow_(targets,3,10,id);
+  const owner=p.Owner==="Abderrahmen Bouderbela"?"Abderrahmen Bouderbala":p.Owner;
+  const fields=["Languages","Marketing","IT","Healthcare","Finance ","Business","Environmental","Others","Architecture ","Travel","Insurance ","coworking space","training space"];
+  const field=fields.find(f=>f.trim()===p.Field.trim())||(p.Field?"Others":"");
+  const first=log[0];
+  const number=targets.getRange(at,1);
+  if(number.isBlank())number.setValue(at-3);
+
+  targets.getRange(at,2,1,9).setValues([[owner,safeText_(p.Name),safeText_(p.Email),"",safeText_(p.City),field,safeText_(p["Pain Points"]),!!first,first?new Date(first["Recorded at"]):""]]);
+  writePhone_(targets.getRange(at,5),p.Phone);
+  if(!first)return;
+  const funnel=book.getSheetByName("Partner Sales Funnel");
+  const row=mirrorRow_(funnel,2,20,id);
+  const calls=log.filter(e=>e.Type==="Cold call");
+  const mail=log.filter(e=>e.Type==="Email").pop();
+  const touches=log.filter(e=>!["Cold call","Email"].includes(e.Type));
+  const recent=log[log.length-1];
+  const stages={PROPOSAL:"Proposal Sent ",NEGOTIATION:"Proposal Sent ",CONTRACT_SIGNED:"Contract Signed",LOST:"Rejected"};
+  const status=stages[p["Funnel Stage"]]||"Lead";
+  const output=e=>[e.Outcome,e.Output].filter(Boolean).join(" · ");
+  const callLines=calls.map(e=>Utilities.formatDate(new Date(e["Recorded at"]),"Africa/Tunis","dd/MM/yyyy HH:mm")+" · "+output(e));
+  const values=[owner,safeText_(p.Name),!!mail,mail?safeText_(mail["Proof / documents"]+" · "+mail["Recorded at"]+" · "+mail["Event ID"]):"",calls.length>0,calls.length?new Date(calls[calls.length-1]["Recorded at"]):"",safeText_(callLines.join("\n").slice(-49000)),status];
+  for(let i=0;i<2;i++){
+    const e=touches[i];
+    const type=e&&["Physical Meeting","Virtual Meeting"].includes(e.Type)?e.Type:"";
+    const text=e?(type?"":e.Type+" · ")+output(e):"";
+    values.push(!!e,type,e?new Date(e["Recorded at"]):"",safeText_(text));
+    if(i===0)values.push(e?safeText_(e["Proof / documents"]):"",e&&status!=="Lead"?status:"");
+  }
+  values.push(status.trim(),new Date(recent["Recorded at"]));
+  // R is labelled Output, but the template applies a status-only validation there.
+  const outputCell=funnel.getRange(row,18);
+  if(outputCell.getDataValidation()?.getCriteriaType()===SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST){
+    outputCell.clearDataValidations();
+  }
+  funnel.getRange(row,1,1,20).setValues([values]);
+  for(const col of [6,11,17])funnel.getRange(row,col).setNumberFormat("dd/MM/yyyy");
+  funnel.getRange(row,18).setNote(touches[1]?.["Proof / documents"]||"");
+  funnel.getRange(row,19).setNote("Latest outcome: "+recent.Outcome+"\nNext follow-up: "+(p["Next follow-up"]||"—"));
 }

@@ -53,6 +53,9 @@ function timeline(items){
  return items.length?'<div class="history">'+items.map(e=>`<article><small>${esc(date(e["Recorded at"]))} · ${esc(e["Responsible VP"])} · ${esc(e.Delivery)}</small><strong>${esc(e.Partner)} · ${esc(e.Type)}</strong> ${esc(valid(e)?e.Outcome:"")}<p>${esc(e.Output)}</p><small>${esc(e["Proof / documents"])} ${e["Next follow-up"]?" · Next "+esc(e["Next follow-up"]):""}</small></article>`).join("")+"</div>":'<p class="empty">No outreach recorded yet.</p>';
 }
 function actionButtons(r,showDetails=true){
+ if(live && (state.role==="Supervisor" || (r.Owner && member!==r.Owner))){
+   return showDetails?btn("View details","detail",r.ID):"";
+ }
  return `<div class="tile-actions">${btn("Cold call","Cold call",r.ID)}${btn("Email","Email",r.ID)}${showDetails?btn("Open details","detail",r.ID,"chevron"):""}</div>`;
 }
 function row(r){
@@ -68,6 +71,12 @@ function row(r){
  <td class="outreach">${actionButtons(r)}</td></tr>`;
 }
 function filters(label,id,list,value){return `<select aria-label="${label}" id="${id}"><option value="">${label}</option>${options(list,value)}</select>`;}
+function emptyView(){
+ const filtered=query||owner||dept||stage;
+ const title=filtered?"No matches":["Your target list is empty","No outreach yet","No upcoming follow-ups"][view];
+ const hint=filtered?"Try another name or clear the filters.":["Add a partner and choose the VP responsible for the first contact.","Log a cold call or send an email from the target list to start a conversation.","Select a partner and set a next follow-up date to schedule outreach."][view];
+ return `<div class="emptybox">${icon(views[view])}<h3>${title}</h3><p>${hint}</p>${filtered?btn("Clear filters","view",view):view===0?btn("Add your first target","add"):btn("Open target list","view",0)}</div>`;
+}
 function directory(){
  let rows=state.partners.filter(r=>r.ID&&(view===0?!funnel(r):view===1?funnel(r):due(r)));
  if(view===2)rows.sort((a,b)=>a["Next follow-up"].localeCompare(b["Next follow-up"]));
@@ -77,38 +86,56 @@ function directory(){
  return `<div class="panel"><div class="row spread"><h2>${["Ready for outreach","Contacted partners","Next actions"][view]} <span class="count">${rows.length}</span></h2>${btn("Refresh","refresh")}</div>
  <div class="toolbar"><div class="searchbox">${icon("search")}<input id="query" aria-label="Search partners" value="${esc(query)}" placeholder="Search names, phone, email, city…"></div>${filters("All VPs","owner",["Unassigned",...PEOPLE],owner)}${filters("Departments","dept",baseTargets.map(t=>t.Department),dept)}${view===1?filters("Stages","stage",Object.keys(stages).slice(1),stage):""}</div>
  <div class="scroll"><table><thead><tr><th>Partner</th><th>Contact</th><th>Assigned VP</th>${view?"<th>Latest activity</th><th>Next date</th>":"<th>Dept.</th>"}<th>Outreach</th></tr></thead><tbody>${rows.slice(page*15,page*15+15).map(row).join("")}</tbody></table></div>
- ${rows.length?"":'<p class="empty">No matching partners.</p>'}
- <div class="bottom"><span>Page ${page+1} of ${Math.max(1,Math.ceil(rows.length/15))}</span><div>${page?btn("Previous","prev"):""} ${rows.length>(page+1)*15?btn("Next","next"):""}</div></div></div>`;
+ ${rows.length?"":emptyView()}
+ <div class="bottom" style="display:${rows.length>15?"flex":"none"}"><span>Page ${page+1} of ${Math.max(1,Math.ceil(rows.length/15))}</span><div>${page?btn("Previous","prev"):""} ${rows.length>(page+1)*15?btn("Next","next"):""}</div></div></div>`;
 }
 function performance(){
- const ts=state.targets.filter(t=>t.Department),goal=ts.every(t=>t["Signed target"]!=="")?ts.reduce((n,t)=>n+Number(t["Signed target"]),0):null;
+ const ts=state.targets.filter(t=>t.Department).map(t=>({...t,"Department owner":t["Department owner"].replace("Bouderbela","Bouderbala")})),goal=ts.every(t=>t["Signed target"]!=="")?ts.reduce((n,t)=>n+Number(t["Signed target"]),0):null;
  function card(title,rows,n,person){
  const count=rows.filter(won).length;
- return `<div class="deptbox"><h2>${esc(title)}</h2><p>${esc(person||"All departments")}</p><strong>${count} / ${n??"—"}</strong> signed<div class="bar"><i style="width:${n?Math.min(100,100*count/n):0}%"></i></div><p>${n===null?"Allocation pending":rate(count,n)+" achieved · "+Math.max(0,n-count)+" remaining"}</p><small>${rows.length} partners · ${rate(count,rows.length)} conversion</small><p>${person?btn("Edit target","goal",title):""}</p></div>`;
+ return `<div class="deptbox"><h2>${esc(title)}</h2><p>${esc(person||"All departments")}</p><strong>${count} / ${n??"—"}</strong> signed<div class="bar"><i style="width:${n?Math.min(100,100*count/n):0}%"></i></div><p>${n===null?"Allocation pending":rate(count,n)+" achieved · "+Math.max(0,n-count)+" remaining"}</p><small>${rows.length} partners · ${rate(count,rows.length)} conversion</small><p>${person&&(!live||state.role==="Supervisor")?btn("Edit target","goal",title):""}</p></div>`;
  }
- return card("Overall BCX target",state.partners,goal)+`<div class="deptgrid sectionline">${ts.map(t=>card(t.Department,state.partners.filter(r=>r.Department===t.Department),t["Signed target"]===""?null:Number(t["Signed target"]),t["Department owner"])).join("")}</div><section class="panel"><h2>VP activity</h2>${PEOPLE.map(p=>{const items=state.activities.filter(e=>e["Responsible VP"]===p&&valid(e));return `<p class="sectionline"><b>${esc(p)}</b> · ${state.partners.filter(r=>r.Owner===p).length} assigned · ${items.filter(e=>e.Type==="Cold call").length} calls · ${items.filter(e=>e.Type==="Email").length} emails</p>`}).join("")}</section>`;
+ return vpActivity()+'<div class="summaryGoal">'+card("Overall BCX target",state.partners,goal)+`</div><div class="deptgrid sectionline">${ts.map(t=>card(t.Department,state.partners.filter(r=>r.Department===t.Department),t["Signed target"]===""?null:Number(t["Signed target"]),t["Department owner"])).join("")}</div>`;
+}
+function vpActivity(){
+ const rows=PEOPLE.map(name=>{
+   const assigned=state.partners.filter(r=>r.Owner===name);
+   const items=state.activities.filter(e=>e["Responsible VP"]===name&&valid(e));
+   const calls=items.filter(e=>e.Type==="Cold call").length;
+   const emails=items.filter(e=>e.Type==="Email").length;
+   const meetings=items.filter(e=>e.Type.endsWith("Meeting")).length;
+   const overdue=assigned.filter(r=>due(r)&&r["Next follow-up"]<today()).length;
+   return `<article class="vp">
+    <div class="assigned"><b>${initials(name)}</b><div><strong>${esc(name)}</strong><small>${assigned.length} assigned · ${assigned.filter(won).length} signed</small></div></div>
+    <dl>${[["Calls",calls],["Emails",emails],["Meetings",meetings],["Overdue",overdue]].map(([label,count])=>`<div><dt>${label}</dt><dd>${count}</dd></div>`).join("")}</dl>
+    <small>Last activity · ${items.length?esc(date(items.at(-1)["Recorded at"])):"None yet"}</small>
+   </article>`;
+ }).join("");
+ return `<section class="panel"><div class="row spread"><h2>VP activity</h2>${btn("Refresh","refresh")}</div><div class="deptgrid vpGrid">${rows}</div></section>`;
 }
 function render(){
  const rows=state.partners.filter(r=>r.ID),targets=rows.filter(r=>!funnel(r)),signed=rows.filter(won).length;
  $("crumb").textContent=views[view];
- $("connection").dataset.live=String(live);
- $("connection").textContent=live?member+" · Google Sheets":window.BCX_LOCAL?"Offline copy":"Sign in";
- if(!live&&!window.BCX_LOCAL){
-   $("crumb").textContent="Team access";
-   document.querySelector("nav").innerHTML="";
-   $("content").innerHTML='<section class="panel access"><p class="kicker">AIESEC in Thyna</p><h1>Partner Desk</h1><p class="sub">Use your team key to open the shared target list and sales funnel.</p>'+btn("Sign in","workspace","","primary")+'</section>';
+ const locked=!live&&!window.BCX_LOCAL;
+ document.body.classList.toggle("locked",locked);
+ $("connection").textContent=live?member+" · "+state.role:"Offline";
+ if(locked){
+   $("content").replaceChildren();
+   document.querySelector("nav").replaceChildren();
+   $("notice").textContent="";
    return;
  }
- document.querySelector("nav").innerHTML=views.map((v,i)=>btn(v,"view",i,view===i?"active":"")).join("")+(live?btn("Account","workspace"):"");
+ $("syncStatus").textContent=live?"Google Sheets connected":"Device only";
+ document.querySelector("nav").innerHTML=views.map((v,i)=>btn(v,"view",i,view===i?"active":"")).join("");
  $("content").innerHTML=`<div class="head"><div><p class="kicker">AIESEC in Thyna</p><h1>${views[view]}</h1></div>${btn("Add target","add","","primary")}</div>
  <div class="stats">${stat("Target list",targets.length,targets.filter(r=>!r.Owner).length+" awaiting assignment")}${stat("In the funnel",rows.length-targets.length,"Including signed partners")}${stat("Follow-ups",rows.filter(due).length,rows.filter(r=>due(r)&&r["Next follow-up"]<=today()).length+" due by today")}${stat("Signed",signed,rate(signed,rows.length)+" overall conversion")}</div>
  ${view<3?directory():view===3?'<div class="panel"><div class="row spread"><h2>Outreach history</h2>'+btn("Refresh","refresh")+'</div>'+timeline([...state.activities].reverse())+'</div>':performance()}`;
 }
 function edit(r,assignOnly=false,resume=""){
  const record=r||{ID:crypto.randomUUID(),Status:"ACTIVE","Funnel Stage":"LEAD",Priority:"MEDIUM"};
- const entries={Owner:["",...PEOPLE],Department:["",...baseTargets.map(t=>t.Department)],Priority:["","LOW","MEDIUM","HIGH"],"Funnel Stage":Object.keys(stages).slice(1),"Next follow-up":"date",Notes:"area","Pain Points":"area"};
+ const entries={Field:["","Languages","Marketing","IT","Healthcare","Finance","Business","Environmental","Others","Architecture","Travel","Insurance","coworking space","training space"],Owner:["",...PEOPLE],Department:["",...baseTargets.map(t=>t.Department)],Priority:["","LOW","MEDIUM","HIGH"],"Funnel Stage":Object.keys(stages).slice(1),"Next follow-up":"date",Notes:"area","Pain Points":"area"};
  const names=assignOnly?["Owner","Department"]:["Name","Owner","Department","Priority","Phone","Email","City","Field","Next follow-up",...(r&&funnel(r)?["Funnel Stage"]:[]),"Pain Points","Notes"];
- const controls=names.map(h=>field(h,record[h],entries[h]||"text",h==="Owner"?"Assigned VP":h,h==="Name"||(h==="Owner"&&Boolean(resume)))).join("");
+ const controls=names.map(h=>field(h,record[h],entries[h]||"text",({Name:"Partner name",Owner:"Responsible VP",City:"Region / city",Field:"Sector",Phone:"Phone number","Funnel Stage":"Sales stage"})[h]||h,h==="Name"||(h==="Owner"&&Boolean(resume)))).join("");
  modal(assignOnly?(resume?resume+" · Assign a VP":"Assign "+r.Name):r?"Edit partner":"Add target",'<div class="fields">'+controls+'</div>',async values=>{
    if(!assignOnly&&!values.Name.trim())throw Error("Enter the partner name.");
    await saveRecord("partners",r,{...record,...values});if(!r)switchView(0);
@@ -117,8 +144,8 @@ function edit(r,assignOnly=false,resume=""){
 }
 function detail(r){
  const pairs=HEADERS.filter(k=>r[k]&&!["ID","Name","Org ID"].includes(k));
- modal(r.Name,`<div class="buttons">${btn("Edit","edit",r.ID)}${btn("Assign VP","assign",r.ID)}${actionButtons(r,false)}${btn("Meeting","Meeting",r.ID)}${btn("Follow-up","Follow-up",r.ID)}</div>
- <dl class="detailgrid">${pairs.map(k=>`<div><dt>${esc(k)}</dt><dd>${esc(r[k])}</dd></div>`).join("")}</dl><h3>Touchpoint history</h3>${timeline(events(r))}`);
+ modal(r.Name,`<div class="buttons">${btn("Edit","edit",r.ID)}${btn("Assign VP","assign",r.ID)}${actionButtons(r,false)}${!live||member===r.Owner?btn("Meeting","Meeting",r.ID)+btn("Follow-up","Follow-up",r.ID):""}</div>
+ <dl class="detailgrid">${pairs.map(k=>`<div><dt>${esc(k)}</dt><dd>${esc(k==="Funnel Stage"?stages[r[k]]||r[k]:r[k])}</dd></div>`).join("")}</dl><h3>Touchpoint history</h3>${timeline(events(r))}`);
 }
 function outreach(r,type){
  if(!r.Owner)return edit(r,true,type);
@@ -127,10 +154,10 @@ function outreach(r,type){
  const message="Bonjour,\n\nJe suis "+r.Owner+", membre de l’équipe AIESEC à Thyna. Nous souhaitons échanger avec "+r.Name+" sur vos priorités et explorer une collaboration autour du développement des jeunes.\n\nSeriez-vous disponible pour un échange de 15 minutes cette semaine ?\n\nBien cordialement,\n"+r.Owner+"\nAIESEC à Thyna";
  const info=`<p>${esc(r.Name)} · ${esc(r.Owner)} · ${esc(date(new Date().toISOString()))}</p>`;
  if(email&&(!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(r.Email?.trim()||"")||/^x@x\.x$/i.test(r.Email.trim())))return modal("Verify recipient",info+'<p class="msg">Add a valid partner email before sending.</p>'+btn("Edit partner","edit",r.ID));
- const form=email?`<p>To ${esc(r.Email)}</p>${live?"":'<p class="msg">Preview only. Sign in to send and save the email to the team log.</p>'}<div class="fields">${field("subject","AIESEC à Thyna × "+r.Name+" | Proposition de partenariat","text","Subject",true)}${field("nextDate","","date","Next follow-up")}${field("output",message,"area","Message",true)}</div>`:`<p class="sub">${phone?'<a href="tel:'+phone+'">Dial '+esc(r.Phone)+'</a>':"Phone unavailable"}</p><div class="fields">${field("outcome","",["","Interested","No answer","Call back","Meeting booked","Proposal requested","Declined","Wrong number","Completed"],"Outcome",true)}${field("nextDate","","date","Next follow-up")}${field("output","","area","Output / conversation notes",true)}${field("proof","","url","Document or proof link")}</div>`;
+ const form=email?`<p>To ${esc(r.Email)}</p>${live?"":'<p class="msg">Preview only. Sign in to send and save the email to the team log.</p>'}<div class="fields">${field("subject","AIESEC à Thyna × "+r.Name+" | Proposition de partenariat","text","Subject",true)}${field("nextDate","","date","Next follow-up")}${field("output",message,"area","Message",true)}</div>`:`<p class="sub">${phone?'<a href="tel:'+phone+'">Dial '+esc(r.Phone)+'</a>':"Phone unavailable"}</p><div class="fields">${type==="Meeting"?field("meetingType","",["","Virtual Meeting","Physical Meeting"],"Meeting format",true):""}${field("outcome","",["","Interested","No answer","Call back","Meeting booked","Proposal requested","Declined","Wrong number","Completed"],"Outcome",true)}${field("nextDate","","date","Next follow-up")}${field("output","","area","Output / conversation notes",true)}${field("proof","","url","Document or proof link")}</div>`;
  modal(type,info+form,email&&!live?null:async values=>{
   if(!values.output.trim())throw Error("Add the message or outcome notes.");
-  await contact({...values,type,id,partnerId:r.ID,owner:r.Owner,to:(r.Email||"").trim()});switchView(1);
+  await contact({...values,type:values.meetingType||type,id,partnerId:r.ID,owner:r.Owner,to:(r.Email||"").trim()});switchView(1);
  },email?"Send email":"Log "+type.toLowerCase());
 }
 
@@ -140,19 +167,18 @@ function workspace(){
    modal("Team workspace",`<p>Signed in as ${esc(member)}. Changes save automatically to Google Sheets.</p><p class="sub"><a href="${workbook}" target="_blank" rel="noopener">Open workbook ↗</a></p>${btn("Sign out","logout")}`);
    return;
  }
- modal("Sign in to Partner Desk",`<p>Enter your personal LC Thyna team key.</p><div class="fields"><div class="wide">${field("code","","password","Team key",true)}</div></div>`,async values=>{
-   await signIn(values.code.trim());
-   switchView(0);
- },"Sign in");
-}
+ }
 $("connection").onclick=workspace;
 $("form").onsubmit=async e=>{
  e.preventDefault();if(!submitAction)return;
  const buttons=[...$("form").querySelectorAll("button")],values=Object.fromEntries(new FormData(e.target));
  buttons.forEach(b=>b.disabled=true);
+ const submit=$("form").querySelector('button[type="submit"]');
+ const originalLabel=submit?.textContent;
+ if(submit)submit.textContent=originalLabel==="Send email"?"Sending…":"Saving…";
  try{const resume=await submitAction(values);$("dialog").close();render();if(resume)resume();$("notice").textContent=live?(values.code?"Connected to Google Sheets.":"Saved to Google Sheets."):"Device only · Edits stay in this browser.";}
  catch(err){$("error").textContent=err.message;}
- finally{buttons.forEach(b=>b.disabled=false);}
+ finally{buttons.forEach(b=>b.disabled=false);if(submit)submit.textContent=originalLabel;}
 };
 document.addEventListener("click",async e=>{
  const b=e.target.closest("[data-action]");if(!b)return;
@@ -170,7 +196,7 @@ document.addEventListener("click",async e=>{
  case "assign":edit(r,true);break;
  case "refresh":await refresh();render();break;
  case "workspace":workspace();break;
- case "logout":sessionStorage.removeItem("bcx-member-key");memberKey=member="";live=false;state=localState();$("dialog").close();switchView(0);break;
+ case "logout":await remote("logout");member="";live=false;state=localState();$("dialog").close();switchView(0);break;
  case "goal":{
  const t=state.targets.find(x=>x.Department===id);
  modal(id+" · "+t["Department owner"],'<div class="fields">'+field("Signed target",t["Signed target"],"number")+'</div>',v=>saveRecord("targets",t,{...t,...v}));break;
@@ -188,17 +214,105 @@ document.addEventListener("change",async e=>{
  if(id==="owner")owner=value;else if(id==="dept")dept=value;else if(id==="stage")stage=value;else return;
  page=0;render();
 });
+function startGlobe(){
+ const canvas=$("globe");
+ const context=canvas.getContext("2d");
+ const reduce=matchMedia("(prefers-reduced-motion: reduce)");
+ let frame=0;
+ function draw(time){
+   frame=0;
+   if(!document.body.classList.contains("locked"))return;
+   const size=canvas.clientWidth;
+   if(!size)return;
+   const pixels=Math.round(size*Math.min(devicePixelRatio,2));
+   if(canvas.width!==pixels)canvas.width=canvas.height=pixels;
+   context.setTransform(pixels/1000,0,0,pixels/1000,pixels/2,pixels/2);
+   context.clearRect(-500,-500,1000,1000);
+   context.rotate(-.33);
+   const angle=reduce.matches?0:time/12000;
+   function project(lat,lon){
+     const x=Math.cos(lat)*Math.sin(lon),z=Math.cos(lat)*Math.cos(lon),y=Math.sin(lat);
+     return [x*368,(y*.94-z*.341)*368,z*.94+y*.341];
+   }
+   function stroke(point,n,color,width){
+     context.beginPath();
+     let pen=false;
+     for(let i=0;i<=n;i++){
+       const [x,y,z]=point(i/n);
+       if(z<0){pen=false;continue;}
+       if(pen)context.lineTo(x,y);else context.moveTo(x,y);
+       pen=true;
+     }
+     context.strokeStyle=color;context.lineWidth=width;context.stroke();
+   }
+   context.beginPath();context.arc(0,0,368,0,2*Math.PI);
+   context.fillStyle="#191919";context.fill();
+   for(let i=-8;i<=8;i++)stroke(t=>project(i*Math.PI/18,t*2*Math.PI),160,"#ff655e",1.4);
+   for(let i=0;i<32;i++)stroke(t=>project((t-.5)*Math.PI,angle+i*Math.PI/16),100,"#ff655e",1.4);
+   context.rotate(.14);
+   context.beginPath();context.ellipse(0,0,483,107,-.24,0,Math.PI*2);
+   context.strokeStyle="#fff6e7";context.lineWidth=3;context.stroke();
+   for(let i=0;i<3;i++){
+     const a=angle*3.2+i*2*Math.PI/3;
+     const x=483*Math.cos(a),y=107*Math.sin(a);
+     context.beginPath();context.arc(x*.971+y*.238,y*.971-x*.238,10,0,Math.PI*2);
+     context.fillStyle="#fff6e7";context.fill();
+   }
+   if(!reduce.matches)frame=requestAnimationFrame(draw);
+ }
+ function restart(){cancelAnimationFrame(frame);frame=requestAnimationFrame(draw);}
+ new ResizeObserver(restart).observe(canvas);
+ reduce.addEventListener("change",restart);
+ restart();
+}
+$("reveal").onclick=()=>{
+ const show=$("password").type==="password";
+ $("password").type=show?"text":"password";
+ $("reveal").textContent=show?"Hide":"Show";
+};
+$("signin").onsubmit=async e=>{
+ e.preventDefault();
+ const button=$("submitLogin");
+ button.disabled=true;button.textContent="Signing in…";
+ $("loginError").textContent="";
+ try{
+   await signIn($("email").value.trim(),$("password").value);
+   $("password").value="";
+   switchView(state.role==="Supervisor"?4:0);
+ }catch(error){$("loginError").textContent=error.message;}
+ finally{button.disabled=false;button.textContent="Sign in ↗";}
+};
+startGlobe();
 render();
-if(memberKey){
- $("content").textContent="Opening Google Sheets…";
- signIn(memberKey).then(render).catch(e=>{
-   sessionStorage.removeItem("bcx-member-key");
-   render();
-   $("notice").textContent=e.message;
-   workspace();
- });
-}else if(!window.BCX_LOCAL){
- workspace();
+if(!window.BCX_LOCAL){
+ const button=$("submitLogin");
+ button.disabled=true;
+ remote("read").then(next=>{
+   member=next.member;state=next;live=true;
+   switchView(state.role==="Supervisor"?4:0);
+ }).catch(error=>{if(error.status!==401&&location.protocol!=="file:")$("loginError").textContent="Unable to restore your session. Sign in to reconnect.";})
+ .finally(()=>{button.disabled=false;});
 }
 
 
+let refreshing=false;
+async function checkForTeamChanges(){
+  if(!live||refreshing||document.hidden||$("dialog").open||document.activeElement?.matches("input,textarea,select"))return;
+  const before=state;
+  refreshing=true;
+  try{
+    const snapshot=await remote("read");
+    if(!live||state!==before||$("dialog").open||document.activeElement?.matches("input,textarea,select"))return;
+    if(JSON.stringify(snapshot)!==JSON.stringify(before)){
+      state=snapshot;
+      render();
+    }
+    $("syncStatus").textContent="Google Sheets connected";
+  }catch{
+    if(live)$("syncStatus").textContent="Refresh failed · Retrying";
+  }finally{refreshing=false;}
+}
+if(!window.BCX_LOCAL){
+  setInterval(checkForTeamChanges,60000);
+  document.addEventListener("visibilitychange",checkForTeamChanges);
+}

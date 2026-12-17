@@ -1,9 +1,9 @@
 const HEADERS=["ID","Name","Department","Owner","Funnel Stage","Priority","Status","Next follow-up","Email","Phone","City","Type","Field","Notes","Pain Points","Proposed Solution","Location","AIESEC History","Products/Services","Goals/Motivations","Rejection Reason","Org ID","LC Name"];
-const PEOPLE=["Adem Bahri","Abderrahmen Bouderbela","Fatma Guermazi"];
+const PEOPLE=["Adem Bahri","Abderrahmen Bouderbala","Fatma Guermazi"];
 const baseTargets=[["iGT",PEOPLE[0]],["BD&EwA",PEOPLE[1]],["iGV",PEOPLE[2]]].map(([Department,owner])=>({Department,"Department owner":owner,"Signed target":""}));
-const workbook="https://docs.google.com/spreadsheets/d/"+BCX_CONFIG.sheetId+"/edit#gid=19502341";
+const workbook="https://docs.google.com/spreadsheets/d/"+BCX_CONFIG.sheetId+"/edit#gid=0";
 const storageKey="bcx-offline-fresh-v3";
-let memberKey=window.BCX_LOCAL?"":sessionStorage.getItem("bcx-member-key")||"",live=false,member="";
+let live=false,member="";
 function localState(){
  const blank={partners:[],targets:structuredClone(baseTargets),activities:[]};
  if(!window.BCX_LOCAL)return blank;
@@ -11,14 +11,28 @@ function localState(){
 }
 let state=localState();
 async function remote(action,data={}){
-  const request={action,key:memberKey,...data};
+  const request={action,...data};
   if(window.BCX_BOUND)return new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(no).crmRequest(request));
   const response=await fetch("/api/crm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(request)});
   if(!response.headers.get("Content-Type")?.includes("json"))throw Error("The Google Sheets connection has not been activated for this deployment.");
-  const result=await response.json();if(!response.ok||result.error)throw Error(result.error||"Workspace unavailable.");return result.data;
+  const result=await response.json();
+  if(!response.ok||result.error){
+    const error=Error(result.error||"Workspace unavailable.");
+    error.status=response.status;
+    if(response.status===401 && live){
+      live=false;member="";state=localState();
+      $("dialog").close();render();
+      $("loginError").textContent="Your session expired. Sign in again.";
+    }
+    throw error;
+  }
+  return result.data;
 }
 async function refresh(){if(live){const next=await remote("read");state=next;member=next.member;}else state=localState();}
-async function signIn(key){memberKey=key;const next=await remote("read");member=next.member;state=next;live=true;sessionStorage.setItem("bcx-member-key",key);}
+async function signIn(email,password){
+  const next=await remote("login",{email,password});
+  member=next.member;state=next;live=true;
+}
 async function commitToSheet(action,payload){
   const result=await remote(action,payload);
   if(result?.saved!==true)throw Error("Google Sheets did not confirm the update. Refresh before retrying.");

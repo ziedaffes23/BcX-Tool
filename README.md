@@ -1,21 +1,20 @@
-# AIESEC in Thyna · BCX Partner Desk
+# LC Thyna Partner Desk
 
-The Target list holds prospects. Assign a VP before outreach. A logged cold call, meeting, follow-up or successfully sent email puts a prospect into Sales funnel. Open a partner to see the contact history, documents, next date and stage. The Performance tab sums departmental targets after all allocations have been set.
+Open https://bcx-partner-desk.vercel.app and sign in using your AIESEC email and team password. The production site shares one Google workbook. The separate offline HTML stores changes in the current browser only.
 
-## Shared dashboard and sender setup
+## Daily use
 
-1. Open the LC workbook as its editor. Choose Extensions → Apps Script. In a new script file paste the generated BCX-Workbook.gs. Generate it locally with `node scripts/bundle-workbook.cjs`. Save and reload the spreadsheet.
-2. Use BCX Connect → Issue member access keys. Give each VP only their own key privately. Regenerating keys invalidates previous ones. Keys identify the VP in the outreach log. Keep spreadsheet edit access restricted to trusted administrators.
-3. In Apps Script choose Deploy → New deployment → Web app. For the Vercel proxy, execute as the deploying account and allow access by Anyone. Each request must pass a valid member key. Use a committee account authorized to send partner outreach. Approve Sheets and MailApp access. Mail will originate from the deploying account with the VP's display name. Never publish member keys.
-4. Set BCX_SCRIPT_URL to the new /exec URL in the Vercel production project environment and redeploy. Enter a VP key under Workspace. The register file is optional in team mode. Refresh reads other members’ changes. Test with a committee-controlled address before outreach.
-5. If anonymous web app deployments are disabled by the Google Workspace administrator, run BCX Connect → Open outreach desk within Sheets and use the member key there. In that mode each user must have spreadsheet access and grant the script permissions.
+1. Add a partner under Target list. Choose a responsible VP and department. Enter the partner email, phone, region, sector and pain points.
+2. The assigned VP opens Cold call to record the outcome and next follow-up date, or Email to review and send the prepared message from the deploying committee account. A successful first contact moves the target into Sales funnel.
+3. Open a partner in Sales funnel to log a virtual or physical meeting, add document links, update the sales stage or schedule follow-ups.
+4. Supervisors open Performance to track the three VPs, overdue work and conversion. Department allocations sum to the overall target. The active dashboard checks for changes every minute while visible and outside an edit form.
 
-## Data
+## Google Sheets
 
-The app uses BCX CRM Partners, BCX CRM Targets and BCX Outreach Log. Preserve their headers and record IDs. The original target and funnel sheets are reference tabs. Each contact event has its own timestamp, responsible VP, outcome, output, next date and proof field. Pending email events require checking sent mail before any retry. An administrator can reconcile the Delivery column as Sent or Failed.
+Partner Target receives the number, responsible VP, partner name, email, phone, region, sector, pain points, contact checkbox and first contact date in A–J. Partner Sales Funnel receives the VP and name, email status and evidence, calls, dates, outcomes and pipeline status, two subsequent touchpoints, supporting documents, last status and timestamp in A–T. A note on the partner name identifies the website record. Keep these notes when sorting or editing the sheet. Calls accumulate in the output cell. The outreach log retains additional touchpoints.
 
-Local workspaces store contacts in browser storage. Only open the private register on trusted devices. Edits in this mode do not sync. Email is a preview until team mode is activated. The public demo uses fictional names.
+BCX CRM Partners, BCX CRM Targets and BCX Outreach Log store shared data, IDs and full history. Keep these tabs in place. Treat the two original tabs as reports. Make edits on the website. Pre-existing manual entries stay independent of website records.
 
-## Build
+## Production configuration
 
-Run `npm run build` for the static dashboard. Deploy the project root with the api directory for shared mode. The private register, list code and local HTML are distributed separately.
+Deploy the repository root on Vercel. The server requires BCX_SCRIPT_URL and the sensitive BCX_TEAM_AUTH environment variable, which holds a salted password verifier, a signing secret and the account-to-Apps-Script key mapping. Keep credentials out of source control. Sessions expire after 12 hours. Apps Script runs as the deploying account. BCX Team access must be provisioned separately from source, with the matching key hashes on Google. The script in scripts/google-workbook.gs is the reusable workbook source. The active deployment uses a standalone project with server-side key hashes.

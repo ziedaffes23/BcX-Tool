@@ -48,3 +48,116 @@ dialog{border:0;border-radius:20px;padding:26px;color:var(--ink);width:min(650px
 #connection[data-live=false]{color:#674512}
 
 .access{max-width:540px;margin:10vh auto;padding:32px}.access button{margin-top:22px}.fields .wide label{width:100%}
+/* LC Thyna identity */
+:root{--ink:#171719;--muted:#616168;--line:#e1e1df;--blue:#cb1717;--bg:#f6f6f3;--red:#ff2c2c;--shadow:0 3px 12px #14141404}
+body{font:15px/1.5 "Segoe UI",Arial,sans-serif}
+[hidden],body.locked #desk,body:not(.locked) #login{display:none}
+#login{min-height:100vh;min-height:100dvh;display:grid;grid-template-columns:51fr 49fr;background:#fff}
+.poster{position:relative;overflow:hidden;isolation:isolate;background:var(--red);color:#171719;min-height:650px}
+.signature,.location{position:absolute;left:7%;right:7%;display:flex;align-items:center;z-index:2}
+.signature{top:5%;gap:12px;font-weight:900;font-style:italic;font-size:24px;letter-spacing:-1px;line-height:1}
+.signature small{display:block;font-size:10px;letter-spacing:2.5px;font-style:normal;color:inherit;margin-top:4px}
+.signature img{width:66px;height:66px;object-fit:contain}
+.location{bottom:5%;justify-content:space-between;font-size:11px;font-weight:750;letter-spacing:1.6px}
+.posterTitle{position:absolute;top:19%;left:8%;font-family:Arial,sans-serif;font-size:clamp(78px,min(9.3vw,14vh),164px);font-weight:900;letter-spacing:-.055em;line-height:.85;z-index:1;animation:rise .65s ease-out both}
+.posterTitle span{color:#fff6e7}
+#globe{position:absolute;width:min(86%,72vh);aspect-ratio:1;height:auto;right:-4%;bottom:1%;animation:reveal .85s ease-out both}
+.accessPane{display:grid;place-items:center;padding:48px 9%}
+#signin{width:min(100%,404px);animation:rise .6s .08s both}
+.eyebrow,.kicker{display:flex;align-items:center;gap:9px;color:#a61818;font-weight:700;letter-spacing:1.8px;font-size:11px}
+.eyebrow:before,.kicker:before{content:"";height:2px;width:23px;background:var(--red)}
+#signin h1{font-size:clamp(36px,3.5vw,54px);letter-spacing:-2.1px;margin:12px 0}
+.lead{color:var(--muted);font-size:16px;margin-bottom:36px}
+#signin label{display:block;margin:20px 0 8px;font-size:14px;font-weight:650}
+#signin input{width:100%;height:53px;padding:0 15px;background:#fafaf9;font-size:16px}
+#signin input:focus{background:white;border-color:#fc5c5c}
+.pass{position:relative}.pass input{padding-right:74px!important}
+.pass button{position:absolute;right:8px;top:8px;background:none;border:none;color:#555}
+#submitLogin{width:100%;min-height:54px;margin-top:18px;font-size:16px;justify-content:space-between;padding:12px 20px}
+#submitLogin span{font-size:20px;transition:transform .2s}#submitLogin:hover span{transform:translate(3px,-3px)}
+button,input,select,textarea{border-color:#d8d8da;border-radius:9px}
+button:hover,.tile-actions button:hover{background:#fff1f1;border-color:#e6a2a2}
+button:focus-visible,input:focus,textarea:focus,select:focus{outline:3px solid #ff2c2c38}
+.primary,.primary:hover{background:#191919;border-color:#191919;color:white;box-shadow:none}
+.primary:hover{background:#332626;transform:translateY(-1px)}
+button{transition:background .2s,transform .18s;border-radius:9px}
+button:active{transform:scale(.98)}
+aside{position:static;width:auto;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:22px;padding:14px 4vw;background:white;color:var(--ink);border-bottom:1px solid var(--line)}
+.brand{gap:10px;margin:0;flex:none}.brand img{height:54px;width:54px}.brand small{color:var(--muted);display:block}
+.brand span{font-size:18px}
+nav{display:flex;gap:3px;overflow:auto;scrollbar-width:thin}
+nav button,nav button:last-child{margin:0;border:0;border-radius:8px;font-size:14px;font-weight:600;color:#535359;padding:12px 14px;gap:8px;white-space:nowrap;flex:none}
+nav button:hover{background:#f6f6f4}nav button.active,nav button.active:hover{color:#af1010;background:#ffeded}
+#connection{flex:none;background:#f6f6f3;border:0;color:#333}
+main{margin:auto;max-width:1550px;padding:0 5vw 64px}
+header{height:auto;padding-top:22px;border:none;display:flex;justify-content:flex-end}
+#crumb{display:none}#syncStatus{font-size:12px;font-weight:550;display:flex;align-items:center;gap:7px}
+#syncStatus:before{content:"";background:#209164;width:7px;height:7px;border-radius:50%}
+.head{margin:4px 0 24px}.head h1{font-size:clamp(36px,4vw,56px);letter-spacing:-2px}
+.head .primary{padding:13px 20px;font-size:15px}
+.head .primary svg{color:#ff6969}
+.stat,.panel,.deptbox{border-radius:16px}
+.stat{padding:19px 23px}
+.stat:first-child{background:#19191b;border-color:#19191b}
+.stat:first-child .stathead,.stat:first-child small{color:#f4f4f0}
+.stat:first-child:after{border-color:#ff2c2c;box-shadow:0 0 0 15px #ff2c2c14,0 0 0 30px #ff2c2c12,0 0 0 45px #ff2c2c0e}
+.stat:first-child b{background:#ff2c2c;color:#151515}
+.stathead{color:#505059;font-size:14px}.stat strong{font-size:39px;letter-spacing:-1.5px}.stat small{font-size:13px}
+.stat:nth-child(2){--accent:#b11d22;--tint:#ffe8e7}
+.panel{padding-block:22px}.panel h2{font-size:21px}
+th{background:#f6f6f4;color:#595960;border-color:var(--line);font-size:11px}
+td{border-color:#ecece9;font-size:14px}td small{font-size:13px}
+tbody tr:hover,.searchbox input,.detailgrid{background:#f8f8f6}
+.name,.assigned .name{font-size:14px}.toolbar select,.searchbox input{height:44px;font-size:14px}
+.count,.chip,.assigned b{background:#f1f1ef;color:#414144}
+.tile-actions button:first-child{background:#fff0ef;color:#a71717;border-color:#ffd4d2}
+.history{border-color:#f2c5c5}.history article:before,.bar i{background:var(--red)}
+.msg,#notice:not(:empty){color:#313132;background:#fff;border:1px solid var(--line);border-left:4px solid var(--red)}
+.emptybox{text-align:center;padding:38px 14px 22px}
+.emptybox>svg{width:46px;height:46px;color:var(--red);margin-bottom:12px;stroke-width:1.25}
+.emptybox p{color:var(--muted);margin:6px auto 17px;max-width:450px}
+.fields label{font-size:14px;gap:7px}.fields input,.fields select,.fields textarea{padding:11px;font-size:15px}
+.modalhead h2{font-size:26px}
+dialog[open],.head,.deptbox{animation:rise .24s ease both}
+dialog.drawer[open]{animation:slide .28s ease both}
+.stat{animation:rise .35s ease both}
+.stat:nth-child(2){animation-delay:.045s}.stat:nth-child(3){animation-delay:.09s}.stat:nth-child(4){animation-delay:.135s}
+.bar i{animation:fill .75s ease;transform-origin:left}
+@keyframes fill{from{transform:scaleX(0)}}
+@keyframes reveal{from{opacity:0;transform:scale(.85)}}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}
+@keyframes slide{from{opacity:0;transform:translateX(30px)}}
+@media(max-width:1250px){aside{flex-wrap:wrap;gap:12px}nav{order:3;width:100%}nav button,nav button:last-child{justify-content:center;flex:1 0 auto}.brand img{width:44px;height:44px}main{padding-inline:3vw}.stat{padding:15px}}
+@media(max-width:800px){
+ #login{display:block}.poster{min-height:0;height:clamp(190px,30svh,265px)}
+ .signature{left:5%;top:7%;font-size:17px;gap:6px}.signature img{width:42px;height:42px}.signature small{font-size:8px}
+ .posterTitle{font-size:clamp(43px,10vw,64px);top:auto;bottom:12%;left:6%}
+ #globe{width:min(59vw,300px);bottom:auto;top:50%;translate:0 -50%;right:-4%}.location{display:none}
+ .accessPane{padding:32px 7vw}.lead{margin-bottom:20px;font-size:15px}#signin h1{margin:7px 0}
+ nav{display:flex}nav button,nav button:last-child{font-size:13px;padding:9px 11px;flex:none}
+ .head{margin-top:16px}header{padding-top:12px}.head .primary{padding:10px 12px;font-size:13px}
+ .stat{padding:12px}.stat strong{font-size:30px}.stathead{font-size:12px}.stat small{font-size:12px}
+ .panel h2{font-size:18px}.panel{padding-top:14px}.brand span{font-size:15px}
+ #connection{max-width:47%;font-size:11px;white-space:normal}aside{padding:10px 3vw}
+ .head h1{font-size:32px}.kicker{font-size:9px}.toolbar select{max-width:48%}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+
+
+.vpGrid{padding:18px 22px 0}
+.vp{padding:18px;border-radius:12px;background:#f7f7f5}
+.vp .assigned{max-width:none;gap:10px}
+.vp .assigned b{width:36px;height:36px;background:#ffe0df;color:#941313}
+.vp small{display:block}.vp dl{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:16px 0}.vp dd{font-size:22px;font-weight:700}
+#syncStatus{color:#474747}
+@media(max-width:1110px){.vpGrid{grid-template-columns:1fr}.vp{padding:15px}}
+@media(max-width:530px){.posterTitle{font-size:clamp(40px,10vw,50px)}.vpGrid{padding:12px}.vp dt{font-size:11px}}
+
+.summaryGoal{margin-top:18px}
+@media(min-width:900px){
+ .summaryGoal .deptbox{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:4px 14px}
+ .summaryGoal .deptbox p:first-of-type{display:none}
+ .summaryGoal .deptbox strong{font-size:26px}
+ .summaryGoal .bar{grid-column:1/-1;margin:5px 0}
+ .summaryGoal small{grid-column:2/-1;text-align:right}
+}

@@ -1,6 +1,29 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#101e3c"><link rel="icon" href="lc-thyna.png"><title>Partner Desk · AIESEC in Thyna</title><link rel="stylesheet" href="style.css"></head>
-<body><aside>
-<div class="brand"><img src="lc-thyna.png" alt="LC Thyna" width="60" height="60"><span>Partner Desk<small>AIESEC in Thyna</small></span></div>
-<div class="railtitle">Workspace</div><nav aria-label="Partnership workspace"></nav>
-<footer><strong>LC Thyna</strong><small>Term 27.28</small></footer></aside>
-<main><header><span>Partnerships <i>/</i> <strong id="crumb"></strong></span><button id="connection"></button></header><div id="notice" role="status"></div><section id="content"></section></main><dialog id="dialog"><form id="form"></form></dialog><script src="config.js"></script><script src="data.js"></script><script src="import.js"></script><script src="app.js"></script></body></html>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#ff2c2c"><link rel="icon" href="lc-thyna.png"><title>Partner Desk · AIESEC in Thyna</title><link rel="stylesheet" href="style.css"></head>
+<body class="locked">
+<section id="login">
+ <div class="poster">
+  <div class="signature"><img src="lc-thyna.png" alt="LC Thyna"><span>AIESEC<small>IN THYNA</small></span></div>
+  <div class="posterTitle">Partner<br>Desk<span>.</span></div>
+  <canvas id="globe" aria-hidden="true"></canvas>
+  <div class="location"><span>THYNA, TUNISIA</span><span>BCX &nbsp;/&nbsp; 27.28</span></div>
+ </div>
+ <div class="accessPane">
+  <form id="signin">
+   <p class="eyebrow">BCX TEAM ACCESS</p>
+   <h1>Welcome back</h1><p class="lead">Sign in to the LC Thyna partnership workspace.</p>
+   <label for="email">AIESEC email</label><input id="email" type="email" required autocomplete="username" placeholder="name@aiesec.net">
+   <label for="password">Password</label>
+   <div class="pass"><input id="password" type="password" required autocomplete="current-password" placeholder="Enter your password"><button type="button" id="reveal">Show</button></div>
+   <p class="error" id="loginError" role="alert"></p>
+   <button class="primary" type="submit" id="submitLogin">Sign in <span>↗</span></button>
+  </form>
+ </div>
+</section>
+<div id="desk">
+<aside><div class="brand"><img src="lc-thyna.png" alt="LC Thyna"><span>Partner Desk<small>AIESEC in Thyna</small></span></div><nav aria-label="Partner workspace"></nav><button id="connection"></button></aside>
+<main><header><span id="crumb"></span><span id="syncStatus"></span></header>
+<div id="notice" role="status"></div><section id="content"></section></main>
+<dialog id="dialog"><form id="form"></form></dialog></div>
+<script src="config.js"></script><script src="data.js"></script><script src="app.js"></script>
+</body></html>
