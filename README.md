@@ -2,7 +2,11 @@
 
 LC Thyna's 27.28 partnership CRM. Members use their own Google account. Google Sheets stores the shared records. The deployable source contains no partner records.
 
-## Team access
+## Google Sheets without an OAuth client ID
+
+Run `node scripts/bundle-workbook.cjs` to generate `BCX-Workbook.gs` (also supplied separately). In the workbook open **Extensions → Apps Script**. Add the generated code in a new script file, save, and reload the workbook. Choose **BCX Connect → Open CRM** and approve the requested workbook access. Members can now update shared records from the CRM inside Sheets. For a standalone URL, deploy that script as a web app executing as the user accessing the web app, restricted to the intended users.
+
+## Team access on the Vercel website
 
 1. In the team's Google Cloud project, enable the Google Sheets API and configure the OAuth consent screen. Include the Google Sheets scope `https://www.googleapis.com/auth/spreadsheets`. For a testing app, add the intended members as test users.
 2. Create an OAuth client of type **Web application**. Add the production website origin to **Authorized JavaScript origins**. For local testing, also add `http://localhost:8080`.

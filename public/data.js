@@ -2,7 +2,7 @@ const HEADERS = ["ID","Name","Department","Owner","Funnel Stage","Priority","Sta
 const TARGET_HEADERS = ["Department","Department owner","Signed target"];
 const tabs = {partners:"BCX CRM Partners",targets:"BCX CRM Targets"};
 const columns = {partners:HEADERS,targets:TARGET_HEADERS};
-const fileMode = Boolean(window.BCX_LOCAL);
+let fileMode = Boolean(window.BCX_LOCAL);
 let state = {partners:[],targets:[]}, token = "";
 const localKey = "bcx-thyna-27-28-local-v1";
 function fromRows(rows, headers){
@@ -14,7 +14,9 @@ async function sheets(path,options={}){
   if(!res.ok){if(res.status===401)token="";throw Error(res.status===403?"Google denied access. Use a Google account with edit access to the workbook.":res.status===401?"Google access expired. Connect again.":"Google Sheets request failed ("+res.status+"). Refresh before retrying.");}
   return res.json();
 }
+function boundCall(method,...args){return new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[method](...args));}
 async function loadState(){
+  if(window.BCX_BOUND){state=await boundCall("crmRead");return;}
   if(fileMode){state=JSON.parse(localStorage.getItem(localKey)||"null")||structuredClone(window.BCX_LOCAL);return;}
   const ranges=Object.keys(tabs).map(k=>"ranges="+encodeURIComponent("'"+tabs[k]+"'!A1:"+ (k==="partners"?"W":"C"))).join("&");
   const result=await sheets(":batchGet?"+ranges);
@@ -22,6 +24,7 @@ async function loadState(){
   state={partners,targets};
 }
 async function saveRecord(kind,original,next){
+  if(window.BCX_BOUND){await boundCall("crmSave",kind,original,next);await loadState();return;}
   const keys=columns[kind],key=keys[0],id=next[key];
   await loadState();
   const index=state[kind].findIndex(r=>r[key]===id);

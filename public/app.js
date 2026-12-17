@@ -38,10 +38,10 @@ function targetsView(){
 }
 function render(){
  $("mode").textContent=fileMode?"Local workspace":ready?"Google Sheets connected":"Member workspace";
- $("add").hidden=!ready;$("connect").hidden=fileMode;
- $("connect").textContent=ready?"Refresh sheet":"Connect Google";
+ $("add").hidden=!ready;$("connect").hidden=Boolean(window.BCX_LOCAL);
+ $("connect").textContent=ready&&!fileMode?"Refresh sheet":"Connect Google";
  document.querySelectorAll("nav button").forEach(b=>{b.classList.toggle("selected",b.dataset.view===view);b.disabled=!ready;});
- $("content").innerHTML=!ready?'<section class="panel signin"><p class="cap">MEMBER ACCESS</p><h2>Open the team workspace</h2><p>Connect with a Google account that has access to the LC Thyna workbook to view partners, follow-ups and department performance.</p><button class="primary" data-login>Connect Google</button> <a href="'+workbook+'" target="_blank" rel="noopener">Open workbook ↗</a></section>':view==="Overview"?overview():view==="Targets"?targetsView():directory();
+ $("content").innerHTML=!ready?'<section class="panel signin"><p class="cap">MEMBER ACCESS</p><h2>Open the team workspace</h2><p>Connect with a Google account that has access to the LC Thyna workbook to view partners, follow-ups and department performance.</p><button class="primary" data-login>Connect Google</button> <a href="'+workbook+'" target="_blank" rel="noopener">Open workbook ↗</a><hr><h3>Work on this device</h3><p>Open a partner CSV to use the CRM privately in this browser. Local edits stay on this device.</p><input id="csvUpload" aria-label="Open partner CSV" type="file" accept=".csv,text/csv"></section>':view==="Overview"?overview():view==="Targets"?targetsView():directory();
 }
 function changeView(v){view=v;page=0;search=department=stage="";render();}
 function field(h,value,list,type="text"){
@@ -66,11 +66,11 @@ $("edit").onsubmit=async e=>{e.preventDefault();const btn=e.submitter;btn.disabl
  try{const {kind,original,r}=activeForm;const next={...r,...Object.fromEntries(new FormData(e.target))};if(kind==="partners"&&!next.Name.trim())throw Error("Enter a partner name.");await saveRecord(kind,original,next);$("dialog").close();$("notice").textContent=fileMode?"Saved on this device.":"Saved to Google Sheets.";render();}
  catch(err){$("formError").textContent=err.message;}finally{btn.disabled=false;}
 };
-async function connect(){try{if(token)await loadState();else await connectGoogle();ready=true;$("notice").textContent="";}catch(e){$("notice").textContent=e.message;ready=ready&&Boolean(token);}render();}
+async function connect(){try{if(token||window.BCX_BOUND)await loadState();else {await connectGoogle();fileMode=false;await loadState();}ready=true;$("notice").textContent="";}catch(e){$("notice").textContent=e.message;ready=ready&&(fileMode||Boolean(token)||Boolean(window.BCX_BOUND));}render();}
 $("connect").onclick=connect;$("add").onclick=()=>editForm("partners");
 document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
  if("login" in d)connect();else if(d.go||d.view)changeView(d.go||d.view);else if(d.partner)editForm("partners",state.partners.find(r=>r.ID===d.partner));else if(d.target)editForm("targets",state.targets.find(r=>r.Department===d.target));else if(d.page){page+=Number(d.page);render();}else if("close" in d)$("dialog").close();
 });
 document.addEventListener("input",e=>{if(e.target.id==="search"){search=e.target.value;page=0;const pos=e.target.selectionStart;render();$("search").focus();$("search").setSelectionRange(pos,pos);}});
 document.addEventListener("change",e=>{if(e.target.id==="department"||e.target.id==="stage"){if(e.target.id==="department")department=e.target.value;else stage=e.target.value;page=0;render();}});
-(async()=>{try{if(fileMode){await loadState();ready=true;}}catch(e){$("notice").textContent=e.message;}render();})();
+(async()=>{try{if(!window.BCX_BOUND && !fileMode && localStorage.getItem(localKey))fileMode=true;if(fileMode||window.BCX_BOUND){await loadState();ready=true;}}catch(e){$("notice").textContent=e.message;}render();})();
