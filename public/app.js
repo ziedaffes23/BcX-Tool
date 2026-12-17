@@ -2,6 +2,7 @@ const $=id=>document.getElementById(id);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const views=["Target list","Sales funnel","Follow-ups","Activity log","Performance"];
 const stages={LEAD:"Target",CONTACTED:"Contacted",FIRST_MEETING:"First meeting",PROPOSAL:"Proposal",NEGOTIATION:"Negotiation",CONTRACT_SIGNED:"Signed",LOST:"Lost"};
+let overdueOnly=false;
 let view=0,page=0,query="",owner="",dept="",stage="",submitAction;
 const valid=e=>["Recorded","Sent"].includes(e.Delivery);
 const events=r=>state.activities.filter(e=>e["Partner ID"]===r.ID).reverse();
@@ -47,8 +48,7 @@ function modal(title,body,action,label="Save changes"){
  if(!$("dialog").open)$("dialog").showModal();
  $("dialog").scrollTop=0;
 }
-function switchView(i){view=i;page=0;query=owner=dept=stage="";render();}
-function stat(name,value,note){return `<div class="stat"><div class="stathead"><label>${name}</label><b>${icon(name==="In the funnel"?"Sales funnel":name)}</b></div><strong>${esc(value)}</strong><small>${esc(note)}</small></div>`;}
+function switchView(i){overdueOnly=false;view=i;page=0;query=owner=dept=stage="";render();}
 function timeline(items){
  return items.length?'<div class="history">'+items.map(e=>`<article><small>${esc(date(e["Recorded at"]))} · ${esc(e["Responsible VP"])} · ${esc(e.Delivery)}</small><strong>${esc(e.Partner)} · ${esc(e.Type)}</strong> ${esc(valid(e)?e.Outcome:"")}<p>${esc(e.Output)}</p><small>${esc(e["Proof / documents"])} ${e["Next follow-up"]?" · Next "+esc(e["Next follow-up"]):""}</small></article>`).join("")+"</div>":'<p class="empty">No outreach recorded yet.</p>';
 }
@@ -72,53 +72,144 @@ function row(r){
 }
 function filters(label,id,list,value){return `<select aria-label="${label}" id="${id}"><option value="">${label}</option>${options(list,value)}</select>`;}
 function emptyView(){
- const filtered=query||owner||dept||stage;
+ const filtered=query||owner||dept||stage||overdueOnly;
  const title=filtered?"No matches":["Your target list is empty","No outreach yet","No upcoming follow-ups"][view];
  const hint=filtered?"Try another name or clear the filters.":["Add a partner and choose the VP responsible for the first contact.","Log a cold call or send an email from the target list to start a conversation.","Select a partner and set a next follow-up date to schedule outreach."][view];
  return `<div class="emptybox">${icon(views[view])}<h3>${title}</h3><p>${hint}</p>${filtered?btn("Clear filters","view",view):view===0?btn("Add your first target","add"):btn("Open target list","view",0)}</div>`;
 }
 function directory(){
  let rows=state.partners.filter(r=>r.ID&&(view===0?!funnel(r):view===1?funnel(r):due(r)));
+ if(view===2&&overdueOnly)rows=rows.filter(isOverdue);
  if(view===2)rows.sort((a,b)=>a["Next follow-up"].localeCompare(b["Next follow-up"]));
  if(view===1)rows.sort((a,b)=>(events(b)[0]?.["Recorded at"]||"").localeCompare(events(a)[0]?.["Recorded at"]||""));
  rows=rows.filter(r=>(!owner||(r.Owner||"Unassigned")===owner)&&(!dept||r.Department===dept)&&(!stage||r["Funnel Stage"]===stage)&&[r.Name,r.Email,r.Phone,r.City,r.Field,r.Owner].join(" ").toLowerCase().includes(query.toLowerCase()));
  page=Math.min(page,Math.max(0,Math.ceil(rows.length/15)-1));
- return `<div class="panel"><div class="row spread"><h2>${["Ready for outreach","Contacted partners","Next actions"][view]} <span class="count">${rows.length}</span></h2>${btn("Refresh","refresh")}</div>
- <div class="toolbar"><div class="searchbox">${icon("search")}<input id="query" aria-label="Search partners" value="${esc(query)}" placeholder="Search names, phone, email, city…"></div>${filters("All VPs","owner",["Unassigned",...PEOPLE],owner)}${filters("Departments","dept",baseTargets.map(t=>t.Department),dept)}${view===1?filters("Stages","stage",Object.keys(stages).slice(1),stage):""}</div>
+ return `<div class="panel"><div class="row spread"><h2>${overdueOnly?"Overdue follow-ups":["Ready for outreach","Contacted partners","Next actions"][view]} <span class="count">${rows.length}</span></h2>${btn("Refresh","refresh")}</div>
+ <div class="toolbar">${overdueOnly?btn("Show all dates","view",2):""}<div class="searchbox">${icon("search")}<input id="query" aria-label="Search partners" value="${esc(query)}" placeholder="Search names, phone, email, city…"></div>${filters("All VPs","owner",["Unassigned",...PEOPLE],owner)}${filters("Departments","dept",baseTargets.map(t=>t.Department),dept)}${view===1?filters("Stages","stage",Object.keys(stages).slice(1),stage):""}</div>
  <div class="scroll"><table><thead><tr><th>Partner</th><th>Contact</th><th>Assigned VP</th>${view?"<th>Latest activity</th><th>Next date</th>":"<th>Dept.</th>"}<th>Outreach</th></tr></thead><tbody>${rows.slice(page*15,page*15+15).map(row).join("")}</tbody></table></div>
  ${rows.length?"":emptyView()}
  <div class="bottom" style="display:${rows.length>15?"flex":"none"}"><span>Page ${page+1} of ${Math.max(1,Math.ceil(rows.length/15))}</span><div>${page?btn("Previous","prev"):""} ${rows.length>(page+1)*15?btn("Next","next"):""}</div></div></div>`;
 }
-function performance(){
- const ts=state.targets.filter(t=>t.Department).map(t=>({...t,"Department owner":t["Department owner"].replace("Bouderbela","Bouderbala")})),goal=ts.every(t=>t["Signed target"]!=="")?ts.reduce((n,t)=>n+Number(t["Signed target"]),0):null;
- function card(title,rows,n,person){
- const count=rows.filter(won).length;
- return `<div class="deptbox"><h2>${esc(title)}</h2><p>${esc(person||"All departments")}</p><strong>${count} / ${n??"—"}</strong> signed<div class="bar"><i style="width:${n?Math.min(100,100*count/n):0}%"></i></div><p>${n===null?"Allocation pending":rate(count,n)+" achieved · "+Math.max(0,n-count)+" remaining"}</p><small>${rows.length} partners · ${rate(count,rows.length)} conversion</small><p>${person&&(!live||state.role==="Supervisor")?btn("Edit target","goal",title):""}</p></div>`;
- }
- return vpActivity()+'<div class="summaryGoal">'+card("Overall BCX target",state.partners,goal)+`</div><div class="deptgrid sectionline">${ts.map(t=>card(t.Department,state.partners.filter(r=>r.Department===t.Department),t["Signed target"]===""?null:Number(t["Signed target"]),t["Department owner"])).join("")}</div>`;
+let period=7;
+const tunisDay=new Intl.DateTimeFormat("sv-SE",{timeZone:"Africa/Tunis"});
+function daysInView(){
+ const end=Date.parse(today()+"T12:00:00Z");
+ return Array.from({length:period},(_,i)=>new Date(end-(period-1-i)*86400000).toISOString().slice(0,10));
 }
-function vpActivity(){
- const rows=PEOPLE.map(name=>{
-   const assigned=state.partners.filter(r=>r.Owner===name);
-   const items=state.activities.filter(e=>e["Responsible VP"]===name&&valid(e));
-   const calls=items.filter(e=>e.Type==="Cold call").length;
-   const emails=items.filter(e=>e.Type==="Email").length;
-   const meetings=items.filter(e=>e.Type.endsWith("Meeting")).length;
-   const overdue=assigned.filter(r=>due(r)&&r["Next follow-up"]<today()).length;
-   return `<article class="vp">
-    <div class="assigned"><b>${initials(name)}</b><div><strong>${esc(name)}</strong><small>${assigned.length} assigned · ${assigned.filter(won).length} signed</small></div></div>
-    <dl>${[["Calls",calls],["Emails",emails],["Meetings",meetings],["Overdue",overdue]].map(([label,count])=>`<div><dt>${label}</dt><dd>${count}</dd></div>`).join("")}</dl>
-    <small>Last activity · ${items.length?esc(date(items.at(-1)["Recorded at"])):"None yet"}</small>
-   </article>`;
+function isOverdue(r){return due(r)&&r["Next follow-up"]<today();}
+function activityChart(days,items){
+ const values=days.map(day=>items.filter(e=>e.day===day).length);
+ const peak=Math.max(4,Math.ceil(Math.max(...values)/4)*4);
+ const bars=days.map((day,i)=>{
+   const label=new Date(day+"T12:00:00Z").toLocaleDateString("en-GB",{month:"short",day:"numeric"});
+   const tick=period===7||i===period-1||i%Math.ceil(period/5)===0&&period-i>3;
+   return `<button type="button" class="column" data-action="day" data-id="${day}" aria-label="${label}, ${values[i]} activities">
+    <i style="height:${values[i]/peak*100}%;animation-delay:${i*12}ms"></i><span>${tick?label:""}</span>
+    <b>${label} · ${values[i]}</b></button>`;
  }).join("");
- return `<section class="panel"><div class="row spread"><h2>VP activity</h2>${btn("Refresh","refresh")}</div><div class="deptgrid vpGrid">${rows}</div></section>`;
+ const lines=Array.from({length:5},(_,i)=>`<div class="gridline"><span>${peak-i*peak/4}</span></div>`).join("");
+ return `<section class="surface trend"><div class="split"><h2>Outreach volume</h2><div class="segmented">${[7,14,30].map(n=>btn(n+"D","period",n,n===period?"chosen":"")).join("")}</div></div>
+ <div class="periodtotal"><strong>${items.length}</strong> activities in ${period} days</div>
+ <div class="plot"><div class="lines">${lines}</div><div class="series">${bars}</div>
+ ${items.length?"":'<span class="no-volume">No outreach in this period</span>'}</div></section>`;
 }
+function goalRows(targets,partners){
+ return `<section class="surface allocations"><div class="split"><h2>Department goals</h2><small>Signed / target</small></div>${targets.map(t=>{
+   const rows=partners.filter(r=>r.Department===t.Department);
+   const count=rows.filter(won).length;
+   const n=t["Signed target"]===""?null:Number(t["Signed target"]);
+   const percent=n?Math.min(100,count/n*100):0;
+   const edit=!live||state.role==="Supervisor";
+   const gap=n===null?"Awaiting allocation":n===0?"Zero target":rate(count,n)+" achieved · "+Math.max(0,n-count)+" to go";
+   return `<div class="goalrow"><div class="split"><strong>${esc(t.Department)}</strong>
+    <div><b>${count}</b> / ${n??"—"} ${edit?btn(n===null?"Set goal":"Edit","goal",t.Department,"textAction"):""}</div></div>
+    <div class="meter"><i style="width:${percent}%"></i></div><div class="split"><small>${gap}</small><small>${rows.length?rate(count,rows.length)+" conversion":"No partners"}</small></div></div>`;
+ }).join("")}</section>`;
+}
+function teamTable(items){
+ const rows=PEOPLE.map((name,i)=>{
+   const assigned=state.partners.filter(r=>r.Owner===name);
+   const entries=items.filter(e=>e["Responsible VP"]===name);
+   const numbers=[assigned.length,entries.filter(e=>e.Type==="Cold call").length,entries.filter(e=>e.Type==="Email").length,entries.filter(e=>e.Type.endsWith("Meeting")).length,assigned.filter(won).length];
+   const late=assigned.filter(isOverdue).length;
+   return `<tr><td><div class="identity"><b class="avatar shade${i}">${initials(name)}</b><div><strong>${esc(name)}</strong><small>${entries.length?esc(date(entries.at(-1)["Recorded at"])):"No activity in range"}</small></div></div></td>
+   ${numbers.map((n,j)=>`<td data-label="${["Assigned","Calls","Emails","Meetings","Signed"][j]}">${n}</td>`).join("")}
+   <td data-label="Overdue">${late?btn(late+" overdue","late",name,"late"):"0"}</td>
+   <td>${btn("Inspect","inspect",name,"textAction")}</td></tr>`;
+ }).join("");
+ return `<section class="surface roster"><div class="split"><div><h2>Team performance</h2><small>Calls, emails and meetings over ${period} days · Current partner counts</small></div>${btn("Refresh","refresh")}</div>
+ <div class="scroll"><table><thead><tr>${["Responsible VP","Assigned","Calls","Emails","Meetings","Signed","Overdue",""].map(s=>"<th>"+s+"</th>").join("")}</tr></thead><tbody>${rows}</tbody></table></div></section>`;
+}
+function reportEvents(){
+ const days=daysInView();
+ const items=state.activities.filter(e=>valid(e)&&Number.isFinite(Date.parse(e["Recorded at"]))).map(e=>({...e,day:tunisDay.format(new Date(e["Recorded at"]))})).filter(e=>e.day>=days[0]&&e.day<=days.at(-1));
+ return {days,items};
+}
+function performance(){
+ const targets=state.targets.filter(t=>t.Department);
+ const partners=state.partners.filter(r=>r.ID);
+ const signed=partners.filter(won).length;
+ const left=targets.filter(t=>t["Signed target"]==="").length;
+ const goal=left||!targets.length?null:targets.reduce((sum,t)=>sum+Number(t["Signed target"]),0);
+ const {days,items}=reportEvents();
+ const contacted=partners.filter(funnel).length;
+ const late=partners.filter(isOverdue).length;
+ return `<section class="scoreboard">
+  <canvas id="ribbon" aria-hidden="true"></canvas>
+  <div class="scorebody"><div class="overline">Signed partnerships</div>
+  <div class="score">${signed}<span>${goal===null?"signed":"/ "+goal}</span></div>
+  <div class="scorehint">${goal===null?(left+" department "+(left===1?"goal":"goals")+" to set"):goal?rate(signed,goal)+" achieved · "+Math.max(0,goal-signed)+" remaining":"Term target set to zero"}</div></div>
+  <div class="scorefoot">
+    <button data-action="view" data-id="0"><span>Untouched targets ↗</span><b>${partners.length-contacted}</b></button>
+    <button data-action="view" data-id="1"><span>In funnel ↗</span><b>${contacted}</b></button>
+    <div><span>Overall conversion</span><b>${rate(signed,partners.length)}</b></div>
+    <button data-action="late" data-id=""><span>Overdue ↗</span><b>${late}</b></button>
+  </div></section>
+  <div class="reportgrid">${activityChart(days,items)}${goalRows(targets,partners)}</div>
+  ${teamTable(items)}`;
+}
+function drawRibbon(){
+ const canvas=$("ribbon");
+ if(!canvas)return;
+ const ctx=canvas.getContext("2d");
+ const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+ let start;
+ function draw(now){
+   if(!canvas.isConnected)return;
+   start??=now;
+   const t=reduced?1:Math.min((now-start)/1800,1);
+   const w=canvas.clientWidth,h=canvas.clientHeight;
+   const dpr=Math.min(devicePixelRatio,2);
+   if(!w||!h)return;
+   if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){
+     canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+   }
+   ctx.setTransform(dpr,0,0,dpr,0,0);
+   ctx.clearRect(0,0,w,h);
+   const grad=ctx.createLinearGradient(0,0,w,0);
+   for(const [at,color] of [[0,"#ff2c2c00"],[.32,"#e61528"],[.62,"#ff8370"],[.77,"#ff2c2c"],[1,"#f00028"]])grad.addColorStop(at,color);
+   ctx.strokeStyle=grad;
+   const shift=.15*(1-t)**3;
+   for(let i=0;i<76;i++){
+     const f=i/75;
+     ctx.beginPath();
+     ctx.moveTo(0,h*(.98-f*.3));
+     ctx.bezierCurveTo(w*.32,h*(.98-f*1.48+shift),w*.37,h*(.12+f*1.55),w*.61,h*(.53-f*.35+shift));
+     ctx.bezierCurveTo(w*.8,h*(-.41+f*.72),w*.9,h*(.46-f*.6),w*1.05,h*(.06+f*.89));
+     ctx.lineWidth=.6+Math.pow(Math.sin(f*7),4)*1.2;
+     ctx.stroke();
+   }
+   if(t<1)requestAnimationFrame(draw);
+ }
+ requestAnimationFrame(draw);
+}
+
 function render(){
  const rows=state.partners.filter(r=>r.ID),targets=rows.filter(r=>!funnel(r)),signed=rows.filter(won).length;
  $("crumb").textContent=views[view];
  const locked=!live&&!window.BCX_LOCAL;
  document.body.classList.toggle("locked",locked);
- $("connection").textContent=live?member+" · "+state.role:"Offline";
+ $("connection").innerHTML=live?`<b class="avatar">${initials(member)}</b><span>${esc(member)}<small>${esc(state.role)}</small></span>`:"Offline";
  if(locked){
    $("content").replaceChildren();
    document.querySelector("nav").replaceChildren();
@@ -127,9 +218,13 @@ function render(){
  }
  $("syncStatus").textContent=live?"Google Sheets connected":"Device only";
  document.querySelector("nav").innerHTML=views.map((v,i)=>btn(v,"view",i,view===i?"active":"")).join("");
- $("content").innerHTML=`<div class="head"><div><p class="kicker">AIESEC in Thyna</p><h1>${views[view]}</h1></div>${btn("Add target","add","","primary")}</div>
- <div class="stats">${stat("Target list",targets.length,targets.filter(r=>!r.Owner).length+" awaiting assignment")}${stat("In the funnel",rows.length-targets.length,"Including signed partners")}${stat("Follow-ups",rows.filter(due).length,rows.filter(r=>due(r)&&r["Next follow-up"]<=today()).length+" due by today")}${stat("Signed",signed,rate(signed,rows.length)+" overall conversion")}</div>
- ${view<3?directory():view===3?'<div class="panel"><div class="row spread"><h2>Outreach history</h2>'+btn("Refresh","refresh")+'</div>'+timeline([...state.activities].reverse())+'</div>':performance()}`;
+ const label=["Prospecting","Pipeline","Schedule","History","Team overview"][view];
+ const headings=["Target list","Sales funnel","Follow-ups","Activity log","Performance"];
+ const tabData=[["Target list",targets.length],["In the funnel",rows.length-targets.length],["Follow-ups",rows.filter(due).length],["Signed",signed]];
+ const strip=tabData.map(([name,count],i)=>`<button data-action="metric" data-id="${i}" class="${i===view?"selectedMetric":""}">${icon(i===1?"Sales funnel":name)}<span>${name}</span><b>${count}</b></button>`).join("");
+ $("content").innerHTML=`<div class="head"><div><p class="kicker">${label}</p><h1>${headings[view]}</h1></div>${btn("Add target","add","","primary")}</div>
+ ${view===4?performance():`<div class="metricstrip">${strip}</div>`+(view<3?directory():'<div class="panel"><div class="row spread"><h2>Outreach history</h2>'+btn("Refresh","refresh")+'</div>'+timeline([...state.activities].reverse())+'</div>')}`;
+ if(view===4)drawRibbon();
 }
 function edit(r,assignOnly=false,resume=""){
  const record=r||{ID:crypto.randomUUID(),Status:"ACTIVE","Funnel Stage":"LEAD",Priority:"MEDIUM"};
@@ -188,6 +283,20 @@ document.addEventListener("click",async e=>{
  switch(action){
  case "close":$("dialog").close();break;
  case "view":switchView(+id);break;
+ case "metric":
+   if(id==="3"){switchView(1);stage="CONTRACT_SIGNED";render();}
+   else switchView(+id);
+   break;
+ case "period":period=Number(id);render();break;
+ case "late":
+   $("dialog").close();switchView(2);owner=id;overdueOnly=true;render();break;
+ case "day":modal(id,timeline(reportEvents().items.filter(e=>e.day===id).reverse()));break;
+ case "inspect":{
+   const list=reportEvents().items.filter(e=>e["Responsible VP"]===id).reverse();
+   const count=state.partners.filter(r=>r.Owner===id&&isOverdue(r)).length;
+   modal(id,`<div class="split"><h3>Last ${period} days</h3>${count?btn(count+" overdue","late",id,"late"):""}</div>${timeline(list)}`);
+   break;
+ }
  case "next":page++;render();break;
  case "prev":page--;render();break;
  case "detail":detail(r);break;
