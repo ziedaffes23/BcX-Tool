@@ -361,11 +361,25 @@ function lineGraph(values,peak){
  <path fill="url(#fill)" d="${route} V180 H${500/values.length} Z"/>
  <path fill="none" d="${route}" stroke="#ff2c2c" stroke-width="3" vector-effect="non-scaling-stroke" pathLength="1"/></svg>`;
 }
+function canSetStage(r){
+ return state.role==="Admin"||state.role==="LCP"||state.role==="VP"&&r.Owner===member;
+}
+function stageButton(r){
+ return canSetStage(r)?btn("Change stage","setStage",r.ID,"stageMove"):"";
+}
+function setDealStage(r){
+ if(!canSetStage(r)||!funnel(r))throw Error("Only the responsible VP or LC management can change this stage.");
+ const from=r["Funnel Stage"]&&r["Funnel Stage"]!=="LEAD"?r["Funnel Stage"]:"CONTACTED";
+ modal("Move "+r.Name,`<p class="guide">Current stage · ${esc(stages[from])}</p>${field("destination","",["",...Object.keys(stages).slice(1).filter(x=>x!==from)],"Move to",true)}<p class="guide">Choose Proposal once it has been sent. Confirm Signed or Lost only when the decision is final.</p>`,async v=>{
+  await saveRecord("partners",r,{...r,"Funnel Stage":v.destination});
+  stage="";
+ },"Move partner");
+}
 function board(rows){
  const columns=Object.keys(stages).slice(1).filter(key=>!stage||stage===key);
  return `${columns.length>1?'<div class="laneArrows"><button data-action="pan" data-id="-1" aria-label="Previous stage">←</button><button data-action="pan" data-id="1" aria-label="Next stage">→</button></div>':""}<div class="board" tabindex="0">${columns.map((key,i)=>{
  const list=rows.filter(r=>(!r["Funnel Stage"]||r["Funnel Stage"]==="LEAD"?"CONTACTED":r["Funnel Stage"])===key);
- return `<section class="lane" data-stage="${key}"><h3>${esc(stages[key])} <small>${list.length}</small></h3>${list.map(r=>`<button data-action="detail" data-id="${esc(r.ID)}"><small>${esc(r.Department||"No department")} · ${esc(r.Priority||"Normal")}</small><b>${esc(r.Name)}</b><span>${esc(r.delegateName||r.Owner||"Unassigned")}</span><small class="${isOverdue(r)?"danger":""}">${esc(r["Next follow-up"]||r.City||"")}</small></button>`).join("")||'<div class="slot">No deals</div>'}</section>`;
+ return `<section class="lane" data-stage="${key}"><h3>${esc(stages[key])} <small>${list.length}</small></h3>${list.map(r=>`<div class="dealItem"><button data-action="detail" data-id="${esc(r.ID)}"><small>${esc(r.Department||"No department")} · ${esc(r.Priority||"Normal")}</small><b>${esc(r.Name)}</b><span>${esc(r.delegateName||r.Owner||"Unassigned")}</span><small class="${isOverdue(r)?"danger":""}">${esc(r["Next follow-up"]||r.City||"")}</small></button>${stageButton(r)}</div>`).join("")||'<div class="slot">No deals</div>'}</section>`;
  }).join("")}</div>`;
 }
 function agenda(rows){
@@ -574,7 +588,7 @@ function detail(r){
  const fields=HEADERS.filter(k=>r[k]&&!["ID","Name","Org ID","Owner","Department","Phone","Email","City","Funnel Stage","Next follow-up","Field"].includes(k));
  const extra=fields.length?`<details class="partnerExtra"><summary>Partner details · ${fields.length}</summary><dl>${fields.map(k=>`<div><dt>${esc(k)}</dt><dd>${esc(r[k])}</dd></div>`).join("")}</dl></details>`:"";
  const actions=actionButtons(r,false);
- const manage=(canEdit?btn("Edit partner","edit",r.ID)+btn(r.Owner?"Change VP":"Assign VP","assign",r.ID):"")+(mayDelegate(r)?assignmentControl(r):"");
+ const manage=(funnel(r)?stageButton(r):"")+(canEdit?btn("Edit partner","edit",r.ID)+btn(r.Owner?"Change VP":"Assign VP","assign",r.ID):"")+(mayDelegate(r)?assignmentControl(r):"");
  const info=(glyph,label,text)=>`<div>${icon(glyph)}<div><dt>${label}</dt><dd>${esc(text||"Not added")}</dd></div></div>`;
  const email=/^x@x[.]x$/i.test((r.Email||"").trim())?"":r.Email;
  const meta=[r.Department,r.Field,r.City].filter(Boolean).join(" · ");
@@ -597,7 +611,7 @@ function outreach(r,type,schedule=false){
  const message="Bonjour,\n\nJe suis "+(live?member:r.Owner)+", membre de l’équipe AIESEC à Thyna. Nous souhaitons échanger avec "+r.Name+" sur vos priorités et explorer une collaboration autour du développement des jeunes.\n\nSeriez-vous disponible pour un échange de 15 minutes cette semaine ?\n\nBien cordialement,\n"+(live?member:r.Owner)+"\nAIESEC à Thyna";
  const info=`<p>${esc(r.Name)} · ${esc(live?member:r.Owner)} · ${esc(date(new Date().toISOString()))}</p>`;
  if(email&&(!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(r.Email?.trim()||"")||/^x@x\.x$/i.test(r.Email.trim())))return modal("Verify recipient",info+'<p class="msg">Add a valid partner email before sending.</p>'+(fieldTeam()?"<p>Ask your VP to correct the address.</p>":btn("Edit partner","edit",r.ID)));
- const form=email?`<p>To ${esc(r.Email)}</p>${fieldTeam()?'<p class="guide">Sent through the LC’s connected Google account under your VP’s name. Your name and contact email will appear at the end.</p>':""}${live?"":'<p class="msg">Preview only. Sign in to send and save the email to the team log.</p>'}<div class="fields">${field("subject","AIESEC à Thyna × "+r.Name+" | Proposition de partenariat","text","Subject",true)}${field("nextDate","","date","Next follow-up")}${field("output",message,"area","Message",true)}</div>`:`<p class="sub">${phone?'<a href="tel:'+phone+'">Dial '+esc(r.Phone)+'</a>':"Phone unavailable"}</p><div class="fields">${type==="Meeting"?field("meetingType","",["","Virtual Meeting","Physical Meeting"],"Meeting format",true):""}${field("outcome",schedule?"Meeting booked":"",["","Interested","No answer","Call back","Meeting booked","Proposal requested","Declined","Wrong number","Completed"],"Outcome",true)}${field("nextDate","","date","Next follow-up")}${field("output","","area","Output / conversation notes",true)}${field("proof","","url","Document or proof link")}${planningFields()}</div>`;
+ const form=email?`<p>To ${esc(r.Email)}</p>${fieldTeam()?'<p class="guide">Sent through the LC’s connected Google account under your VP’s name. Your name and contact email will appear at the end.</p>':""}${live?"":'<p class="msg">Preview only. Sign in to send and save the email to the team log.</p>'}<div class="fields">${field("subject","AIESEC à Thyna × "+r.Name+" | Proposition de partenariat","text","Subject",true)}${field("nextDate","","date","Next follow-up")}${field("output",message,"area","Message",true)}<label class="wide proposalFlag"><input type="checkbox" name="proposal" value="yes"> This email sends a proposal · Move to Proposal after sending</label></div>`:`<p class="sub">${phone?'<a href="tel:'+phone+'">Dial '+esc(r.Phone)+'</a>':"Phone unavailable"}</p><div class="fields">${type==="Meeting"?field("meetingType","",["","Virtual Meeting","Physical Meeting"],"Meeting format",true):""}${field("outcome",schedule?"Meeting booked":"",["","Interested","No answer","Call back","Meeting booked","Proposal requested","Proposal sent","Negotiation started","Declined","Wrong number","Completed"],"Outcome",true)}${field("nextDate","","date","Next follow-up")}${field("output","","area","Output / conversation notes",true)}${field("proof","","url","Document or proof link")}${planningFields()}</div>`;
  modal(schedule?"Schedule meeting":type,info+form,email&&!live?null:async values=>{
   if(schedule&&!values.output.trim())values.output=values.meetingType;
   if(!values.output.trim())throw Error("Add the message or outcome notes.");
@@ -607,7 +621,10 @@ function outreach(r,type,schedule=false){
    values.nextDate=values.nextDate||values.when.slice(0,10);
   }
   const saved=await contact({...values,type:values.meetingType||type,id,partnerId:r.ID,owner:r.Owner,to:(r.Email||"").trim()});switchView(1);
-  if(saved?.meeting)return ()=>calendarPanel(saved.eventId);
+  if(saved?.stageWarning||saved?.meeting)return ()=>{
+   if(saved.meeting)calendarPanel(saved.eventId);
+   if(saved.stageWarning)$("notice").textContent="Outreach saved. Stage update unconfirmed. Refresh and check the stage before changing it manually.";
+  };
  },email?"Send email":"Log "+type.toLowerCase());
  if(schedule){
   const f=$("form").elements;
@@ -686,7 +703,7 @@ $("form").onsubmit=async e=>{
  const submit=$("form").querySelector('button[type="submit"]');
  const originalLabel=submit?.textContent;
  if(submit)submit.textContent=originalLabel==="Send email"?"Sending…":"Saving…";
- try{const resume=await submitAction(values);$("dialog").close();render();if(resume)resume();$("notice").textContent=live?(values.subject?"Email sent.":"Changes saved."):"Device only · Edits stay in this browser.";}
+ try{const resume=await submitAction(values);$("dialog").close();render();$("notice").textContent=live?(values.subject?"Email sent.":"Changes saved."):"Device only · Edits stay in this browser.";if(resume)resume();}
  catch(err){$("error").textContent=err.message;}
  finally{$("form").removeAttribute("aria-busy");buttons.forEach(b=>b.disabled=false);if(submit)submit.textContent=originalLabel;}
 };
@@ -737,6 +754,7 @@ document.addEventListener("click",async e=>{
  }
  case "next":page++;render();break;
  case "prev":page--;render();break;
+ case "setStage":setDealStage(r);break;
  case "detail":detail(r);break;
  case "add":edit();break;
  case "edit":edit(r);break;

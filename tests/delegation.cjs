@@ -34,7 +34,12 @@ global.fetch=async(endpoint,options)=>{
  if(p.action==="contact"){
    assert.equal(r.Owner,p.owner);
    if(!book.activities.some(x=>x["Event ID"]===p.id))book.activities.push({"Event ID":p.id,"Partner ID":r.ID,Partner:r.Name,"Responsible VP":r.Owner,Actor:r.Owner,Type:p.type,Output:p.output,Delivery:p.type==="Email"?"Sent":"Recorded"});
-   r["Funnel Stage"]="CONTACTED";
+   if(r["Funnel Stage"]==="LEAD")r["Funnel Stage"]="CONTACTED";
+ }
+ if(p.action==="save"){
+   const row=book.partners.find(r=>r.ID===p.original.ID);
+   assert.deepEqual(row,p.original);
+   Object.assign(row,p.next);
  }
  return {json:async()=>({data:p.action==="read"?structuredClone(book):{saved:true}})};
 };
@@ -101,6 +106,20 @@ global.fetch=async(endpoint,options)=>{
  assert(safe.split("\r\n").every(x=>Buffer.byteLength(x)<=75));
  console.log("PASS calendar time, alarm, escaping, user scope, link revocation");
 
+ assert.equal(book.partners[0]["Funnel Stage"],"FIRST_MEETING");
+ const step=async(type,outcome,expected,extra={})=>{
+   await run(m.session,"contact",{...p,id:crypto.randomUUID(),type,outcome,...extra});
+   assert.equal(book.partners[0]["Funnel Stage"],expected);
+ };
+ await step("Follow-up","Proposal requested","FIRST_MEETING");
+ await step("Email","","PROPOSAL",{proposal:"yes"});
+ await step("Physical Meeting","Completed","PROPOSAL");
+ await step("Cold call","Negotiation started","NEGOTIATION");
+ for(const closed of ["CONTRACT_SIGNED","LOST"]){
+   book.partners[0]["Funnel Stage"]=closed;
+   await step("Follow-up","Proposal sent",closed);
+ }
+ console.log("PASS meeting, proposal, negotiation, no regression, closed stages");
  await grant(v,peer.id,m.id);
  await run(m.session,"contact",p,403);
  assert.equal((await run(m.session,"read")).partners.length,0);

@@ -49,7 +49,7 @@ async function commitToSheet(action,payload){
     if(r&&!state.activities.some(e=>e["Event ID"]===result.eventId)){
       const email=payload.type==="Email";
       const item={"Event ID":result.eventId,"Partner ID":r.ID,Partner:r.Name,"Recorded at":new Date().toISOString(),"Responsible VP":r.Owner,Actor:member,actorId:result.actorId,meeting:result.meeting,Type:payload.type,Delivery:email?"Sent":"Recorded",Output:result.meeting?result.description:email?payload.subject+"\n\n"+payload.output:payload.output,Outcome:email?"Email sent":payload.outcome,"Next follow-up":payload.nextDate||"","Proof / documents":payload.proof||""};
-      const updated={...r,"Next follow-up":payload.nextDate||r["Next follow-up"],"Funnel Stage":!r["Funnel Stage"]||r["Funnel Stage"]==="LEAD"?"CONTACTED":r["Funnel Stage"]};
+      const updated={...r,"Next follow-up":payload.nextDate||r["Next follow-up"],"Funnel Stage":result.stage||(!r["Funnel Stage"]||r["Funnel Stage"]==="LEAD"?"CONTACTED":r["Funnel Stage"])};
       state={...state,partners:state.partners.map(x=>x===r?updated:x),activities:[...state.activities,item]};
     }
   }

@@ -113,6 +113,13 @@ function scopeData(store,user,snapshot){
  return {partners,activities,targets:junior(user)?[]:snapshot.targets,member:user.name,role:user.role,team,
    ...(user.role==="Admin"?{sheet:"https://docs.google.com/spreadsheets/d/1z1mDq9hf3hDdhuCxKNcwryuEYOFcAc2SnnJNbIslRlw/edit#gid=0"}:{})};
 }
+function milestone(p){
+ if(p.type==="Email")return p.proposal==="yes"?"PROPOSAL":"";
+ if(p.outcome==="Negotiation started")return "NEGOTIATION";
+ if(p.outcome==="Proposal sent")return "PROPOSAL";
+ if(p.outcome==="Meeting booked"||p.type.endsWith("Meeting")&&!["No answer","Wrong number","Call back"].includes(p.outcome))return "FIRST_MEETING";
+ return "";
+}
 async function operate(store,user,p,endpoint,config){
  const juniorUser=junior(user);
  const owner=juniorUser?store.users.find(v=>v.id===user.vp&&v.role==="VP"&&!v.disabled):user;
@@ -192,7 +199,24 @@ async function operate(store,user,p,endpoint,config){
    else request.output=user.name+" · "+request.output;
  }
  const result=await workbook(endpoint,owner,request);
- return {...result,...(meeting?{meeting,description:p.output}:{}),eventId:id,actorId:user.id,actor:user.name};
+ const progress={};
+ const target=milestone(p);
+ if(target&&result.saved){
+   // Only advance a confirmed touch. A failed stage write must never retry an email.
+   try{
+     const current=await loadPartner(r.ID);
+     const order=["LEAD","CONTACTED","FIRST_MEETING","PROPOSAL","NEGOTIATION"];
+     const from=current["Funnel Stage"]||"LEAD";
+     progress.stage=from;
+     if(current.Owner===owner.name&&order.includes(from)&&order.indexOf(target)>order.indexOf(from)){
+       const next={...current,"Funnel Stage":target};
+       const saved=await workbook(endpoint,owner,{action:"save",kind:"partners",original:current,next});
+       check(saved.saved,"Stage not confirmed.",409);
+       progress.stage=target;
+     }
+   }catch{progress.stageWarning=true;}
+ }
+ return {...result,...progress,...(meeting?{meeting,description:p.output}:{}),eventId:id,actorId:user.id,actor:user.name};
 }
 
 function clean(value,max){

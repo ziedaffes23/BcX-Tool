@@ -912,3 +912,11 @@ body,#login{background:radial-gradient(ellipse at 12% 0%,#39445a,transparent 72%
  .partnerMark{width:40px;height:40px;border-radius:13px;font-size:16px}
 }
 @media(max-width:620px){.partnerColumns{grid-template-columns:1fr}.partnerLog{max-height:none}.profile .modalhead h2 small{font-size:11px}.profile .modalhead h2 b{font-size:10px}}
+.dealItem{margin-bottom:10px}
+.lane .dealItem>button:first-child{margin-bottom:0}
+.lane .dealItem:has(.stageMove)>button:first-child{border-radius:14px 14px 0 0}
+.lane .dealItem button.stageMove{display:flex;justify-content:space-between;align-items:center;background:#303b4d;border-radius:0 0 14px 14px;color:#ecf3ff;margin:0;font-size:12px;padding:9px 12px;width:100%}
+.lane .stageMove:after{content:"→"}
+.lane .dealItem button.stageMove:hover{background:#46566e}
+#form .proposalFlag{display:flex;align-items:center;gap:10px}
+#form .proposalFlag input{width:18px;height:18px;min-height:0;accent-color:#ff2c2c;flex:none}
