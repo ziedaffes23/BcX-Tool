@@ -154,7 +154,7 @@ function summaryPanel(rows){
  const groups=fieldTeam()?["Targets","In funnel","Signed"]:baseTargets.map(x=>x.Department);
  const amounts=fieldTeam()?[rows.filter(r=>!funnel(r)).length,rows.filter(r=>funnel(r)&&!won(r)&&r["Funnel Stage"]!=="LOST").length,rows.filter(won).length]:groups.map(key=>rows.filter(r=>r.Department===key).length);
  const count=rows.length;
- return `<section class="summaryPanel">${groups.map((g,i)=>{
+ return `<section class="summaryPanel">${mascot()}${groups.map((g,i)=>{
  const row=state.targets.find(x=>x.Department===g);
  return `<div><small>${esc(g)}</small><strong>${amounts[i]}</strong><div class="meter"><i style="width:${count?100*amounts[i]/count:0}%"></i></div><small>${esc(row?.["Department owner"]||(!fieldTeam()?baseTargets[i]?.["Department owner"]:"partners"))}</small></div>`;
  }).join("")}</section>`;
@@ -237,7 +237,7 @@ function performance(){
  const {days,items}=reportEvents();
  const contacted=partners.filter(funnel).length;
  const late=partners.filter(isOverdue).length;
- return `<div class="analytics"><section class="scoreboard">
+ return `<div class="analytics"><section class="scoreboard">${mascot()}
 
   <div class="scorebody"><div class="overline">Signed partnerships</div>
   ${gauge(signed,goal)}<div class="scorehint">${goal===null?(left+" department "+(left===1?"goal":"goals")+" to set"):goal?rate(signed,goal)+" achieved · "+Math.max(0,goal-signed)+" remaining":"Term target set to zero"}</div></div>
@@ -364,6 +364,43 @@ function quickFind(){
  $("finder").oninput=results;$("finder").focus();results();
 }
 
+function mascot(){
+ const arms=["M226 207C180 321 45 272 81 191S16 114 22 164","M228 187C284 275 417 234 389 155S452 88 445 137","M226 215C105 206 100 335 166 327S196 267 166 290","M237 222C331 183 400 309 341 324S283 274 321 275","M201 209C234 244 254 308 220 358","M266 220Q330 260 283 356"];
+ return `<svg class="oct" aria-hidden="true" viewBox="0 0 470 350">
+ <defs>
+ <linearGradient id="leg" x1=".1" x2=".7" y2="1"><stop stop-color="#ffca76"/><stop offset=".28" stop-color="#ff533c"/><stop offset=".75" stop-color="#cf1033"/><stop offset="1" stop-color="#5b1035"/></linearGradient>
+ <radialGradient id="coral" cx=".35" cy=".26" r=".78"><stop stop-color="#ffac64"/><stop offset=".45" stop-color="#ff492f"/><stop offset=".74" stop-color="#e11b31"/><stop offset="1" stop-color="#7e0b35"/></radialGradient>
+ <linearGradient id="visor" x2=".25" y2="1"><stop stop-color="#8c6ec8"/><stop offset=".25" stop-color="#422552"/><stop offset=".74" stop-color="#1f102e"/><stop offset="1" stop-color="#521737"/></linearGradient>
+ <linearGradient id="metal" x2=".8" y2="1"><stop stop-color="#ffe392"/><stop offset=".28" stop-color="#ff9161"/><stop offset=".51" stop-color="#81334d"/><stop offset=".8" stop-color="#503459"/><stop offset="1" stop-color="#eaa6cd"/></linearGradient>
+ </defs>
+ <g fill="#fff1b2"><path d="M77 75l4 12 13 4-13 4-4 14-4-14-13-4 13-4zM379 30l4 11 11 4-11 3-4 11-3-11-11-3 11-4zM421 239l3 8 8 3-8 3-3 9-3-9-9-3 9-3z"/><circle cx="109" cy="131" r="4"/><circle cx="340" cy="38" r="3"/></g>
+ <circle cx="239" cy="187" r="158" fill="#ffae5f" opacity=".23"/>
+ <g fill="none" stroke-linecap="round">${arms.map((d,i)=>`<g><path d="${d}" stroke="#50132d" stroke-width="${i<2?34:47}"/><path d="${d}" stroke="url(#leg)" stroke-width="${i<2?28:41}"/><path d="${d}" stroke="#ffbb82" stroke-width="6" stroke-dasharray="1 14" transform="translate(2 7)"/></g>`).join("")}</g>
+ <g transform="rotate(-11 233 160)">
+ <path d="M123 153C93 -20 372 -26 354 171" fill="none" stroke="#2a1833" stroke-width="30"/>
+ <path d="M123 147C93 -24 372 -26 354 166" fill="none" stroke="url(#metal)" stroke-width="12"/>
+ <path d="M130 181C94 30 243 3 306 63C369 120 326 232 281 250Q165 294 130 181" fill="url(#coral)" stroke="#69182d" stroke-width="4"/>
+ <path d="M156 97Q182 47 254 56Q196 57 156 97" fill="#ffda8b"/>
+ <g stroke="#27122d" stroke-width="7" fill="url(#metal)"><rect x="98" y="129" width="41" height="80" rx="20"/><rect x="320" y="123" width="45" height="86" rx="20"/></g>
+ <path d="M133 129Q148 108 217 122Q252 127 297 115Q327 113 318 158C310 204 271 210 239 187Q223 176 206 189C154 227 108 170 133 129" fill="url(#visor)" stroke="#37132d" stroke-width="6"/>
+ <path d="M139 138Q148 121 183 126M252 133L301 123" fill="none" stroke="#ffc9b2" stroke-width="5" stroke-linecap="round"/>
+ <g fill="#fff4ad"><ellipse cx="173" cy="156" rx="8" ry="16"/><ellipse cx="269" cy="153" rx="8" ry="16"/></g>
+ <path d="M201 212Q227 236 246 207" fill="none" stroke="#50132d" stroke-width="6" stroke-linecap="round"/>
+ <path d="M349 183Q350 240 273 228" fill="none" stroke="#30162e" stroke-width="8"/><rect x="252" y="216" width="40" height="21" rx="10" fill="#2b1936"/><circle cx="264" cy="226" r="5" fill="#ff6258"/>
+ </g></svg>`;
+}
+function badgeArt(i){
+ const art=[
+ `<g transform="translate(108 66) rotate(-21)" stroke="#fcbbb2" stroke-width="2" fill="none"><circle r="53" fill="#8c1739"/><ellipse rx="30" ry="53"/><ellipse rx="53" ry="18"/><path d="M0 -53V53M-53 0H53"/><ellipse rx="94" ry="20" transform="rotate(-12)" stroke="#ffe898" stroke-width="4"/><circle cx="80" cy="-27" r="6" fill="#fff4bc"/></g>`,
+ `<g transform="translate(102 65) rotate(12)"><path d="M-78 19L78-53 31 55 4 20 -34 39 -23 9Z" fill="#ffd898"/><path d="M78-53L-23 9 -34 39 4 20Z" fill="#ca4937"/><path d="M78-53L4 20 31 55Z" fill="#ffad5a"/><path d="M-32 44Q-46 65-83 51" fill="none" stroke="#ffedba" stroke-width="3" stroke-dasharray="4 5"/></g>`,
+ `<circle cx="109" cy="53" r="42" fill="#ffdd8c"/><path d="M0 99L45 33 93 93 149 47 220 107V157H0Z" fill="#a43e60"/><path d="M0 120L89 45 163 117 220 60V160H0Z" fill="#4f2751"/><path d="M65 65L89 45 112 68 92 60 84 67 80 59Z" fill="#ffb997"/><path d="M90 42V10L126 19 91 29" fill="#ff2c2c" stroke="#ffddd4" stroke-width="2"/>`];
+ return `<svg aria-hidden="true" viewBox="0 0 210 160">${art[i%3]}</svg>`;
+}
+function orbitPanel(items){
+ const nums=[["Cold call","Calls",items.filter(e=>e.Type==="Cold call").length],["Email","Emails",items.filter(e=>e.Type==="Email").length],["Members","Other",items.filter(e=>!["Cold call","Email"].includes(e.Type)).length]];
+ return `<button class="orbitPanel" data-action="view" data-id="3"><div class="orb"><div><small>Last ${period} days</small><strong>${items.length}</strong><span>Activities</span></div></div><div class="orbKeys">${nums.map(([symbol,label,n])=>`<span><i>${icon(symbol)}</i>${n}<small>${label}</small></span>`).join("")}</div></button>`;
+}
+
 function overview(){
  const rows=state.partners.filter(r=>r.ID);
  const {people,tasks}=state.team;
@@ -396,11 +433,15 @@ function overview(){
  const stats=[["Target list","All partners",rows.length,"allPartners",""],["Sales funnel","Open deals",active.length,"openDeals",""],["Signed","Signed",signed,"metric","3"],["Members","Members",members.length,"view","5"]];
  const feed=[...tasks.flatMap(t=>t.updates.map(u=>({at:u.at,name:u.by,label:u.status+" · "+t.title,action:"manage",id:t.id}))),...state.activities.filter(valid).map(e=>({at:e["Recorded at"],name:e.Actor||e["Responsible VP"],label:e.Type+" · "+e.Partner,action:"detail",id:e["Partner ID"]}))].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,6);
  return `<div class="overview">
- <div class="head"><div><h1>Overview</h1><p>Welcome back, Zied · ${esc(new Date(today()+"T12:00Z").toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"}))}</p></div><div class="buttons">${btn("Refresh","refresh")}${btn("Manage goals","goals","","primary")}</div></div>
- <div class="overviewStats">${stats.map(([symbol,label,value,action,id],i)=>`<button data-action="${action}" data-id="${id}">${i===0?sculpture():""}<i class="swatch sw${i}">${icon(symbol)}</i><span>${label}<b>${value}</b></span><em>↗</em></button>`).join("")}</div>
+ <div class="salute"><h1>Welcome back, <strong>Zied</strong></h1><div class="buttons">${btn("Refresh","refresh")}${btn("Manage goals","goals","","primary")}</div></div>
+ <div class="hub">
+ <section class="hero"><div><small>LC THYNA &nbsp; · &nbsp; 27.28</small><h2>BcX Connect</h2><p>${missing.length?missing.length+" department "+(missing.length===1?"goal needs":"goals need")+" a target.":signed+" of "+quota+" partnerships signed."}</p>${btn("Performance","view",4)}</div>${mascot()}</section>
+ <div class="shortlist">${stats.slice(0,3).map(([key,label,value,action,id])=>`<button data-action="${action}" data-id="${id}"><i>${icon(key)}</i><span>${label}</span><b>${value}</b>${icon("detail")}</button>`).join("")}</div>
+ <section class="departments"><div class="split"><h2>Departments</h2>${btn("All members · "+members.length,"view",5,"quiet")}</div><div class="covers">${state.targets.filter(t=>t.Department).map((t,i)=>`<button class="cover" data-action="reviewVP" data-id="${esc(t["Department owner"])}">${badgeArt(i)}<span>${esc(t.Department)}<small>${esc(t["Department owner"])}</small></span></button>`).join("")}</div></section>
+ <section class="orbitBlock"><div class="split"><h2>Team activity</h2>${btn("Log","view",3,"quiet")}</div>${orbitPanel(report.items)}</section>
+ <div class="issuesBar">${issues.map(([symbol,n,label,action,id])=>`<button data-action="${action}" data-id="${id}"><b>${n}</b><span>${label}</span></button>`).join("")}</div>
+ <div class="contactRail" aria-label="Department leads">${icon("Members")}${state.targets.filter(t=>t.Department).map((t,i)=>`<button data-action="reviewVP" data-id="${esc(t["Department owner"])}" aria-label="${esc(t["Department owner"])}" title="${esc(t["Department owner"])}" class="avatar shade${i}">${initials(t["Department owner"])}</button>`).join("")}${btn("Users","view",6)}</div></div>
  <div class="adminGrid">${activityChart(report.days,report.items)}<section class="surface leads"><div class="split"><h2>Department leads</h2>${btn("Performance","view",4,"quiet")}</div>${leadRows}</section>
- <section class="surface attention"><div class="split"><h2>Needs attention</h2>${icon("Activity log")}</div>
- ${issues.map(([symbol,n,label,action,id])=>`<button data-action="${action}" data-id="${id}">${icon(symbol)}<span>${label}</span><b class="${n?"alert":""}">${n}</b>${icon("detail")}</button>`).join("")}</section>
  <section class="surface recent"><div class="split"><h2>Latest updates</h2>${btn("Activity log","view",3,"quiet")}</div>${feed.map(f=>`<button data-action="${f.action}" data-id="${esc(f.id)}"><b>${esc(f.name)}</b><span>${esc(f.label)}</span><small>${esc(date(f.at))}</small></button>`).join("")||'<p class="sub">Calls, emails and task updates will appear here.</p>'}</section>
  <section class="surface shortcuts"><h2>Administration</h2>${btn("Manage accounts","view",6)}${btn("Review member tasks","view",5)}${btn("Edit department goals","goals")}</section>
  </div></div>`;
@@ -528,7 +569,7 @@ document.addEventListener("click",async e=>{
  case "jump":$("dialog").close();switchView(+id);break;
  case "pan":document.querySelector(".board").scrollBy({left:Number(id)*(document.querySelector(".lane").offsetWidth+12),behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});break;
  case "layout":layout=id;page=0;render();break;
- case "view":switchView(+id);break;
+ case "view":switchView(+id);window.scrollTo(0,0);break;
  case "metric":
    if(id==="3"){switchView(1);stage="CONTRACT_SIGNED";render();}
    else switchView(+id);
