@@ -405,6 +405,12 @@ function welcomeIdentity(){
  const unit=state.role==="Admin"?"IM":state.role==="LCP"?"LC Thyna":dept||"LC Thyna";
  return {first,unit,vp};
 }
+function profileTitle(){
+ const {unit}=welcomeIdentity();
+ if(state.role==="LCP")return "LCP";
+ if(state.role==="Admin")return "LCVP IM · Admin";
+ return (state.role==="VP"?"LCVP":state.role)+" "+unit;
+}
 function welcomePage(){
  const {first}=welcomeIdentity();
  const lcp=state.role==="LCP",manager=state.role==="VP",lead=state.role==="Team leader";
@@ -432,8 +438,7 @@ function welcomePage(){
 function welcomeBanner(message,action){
  const {unit}=welcomeIdentity();
  const logo=unit==="IM"?'<img src="im.png" alt="" class="im">':unit==="LC Thyna"?'<img src="lc-thyna.png" alt="">':badgeArt(unit);
- const role=state.role==="Admin"||state.role==="VP"?"LCVP":state.role;
- return `<section class="hero welcomeHero"><div><div class="unitBadge">${logo}<span><b>${esc(unit)} · ${esc(role)}</b><em>LC THYNA &nbsp; · &nbsp; 27.28</em></span></div><h2>BcX Connect</h2><p>${esc(message)}</p>${action}</div>${mascot()}</section>`;
+ return `<section class="hero welcomeHero"><div><div class="unitBadge">${logo}<span><b>${esc(profileTitle())}</b><em>LC THYNA &nbsp; · &nbsp; 27.28</em></span></div><h2>BcX Connect</h2><p>${esc(message)}</p>${action}</div>${mascot()}</section>`;
 }
 
 
@@ -496,7 +501,7 @@ function render(){
  $("crumb").textContent=views[view];
  const locked=!live&&!window.BCX_LOCAL;
  document.body.classList.toggle("locked",locked);
- $("connection").innerHTML=live?`<b class="avatar">${initials(member)}</b><span>${esc(member)}<small>${esc(state.role==="Admin"?"LCVP IM · Admin":state.role)}</small></span>`:"Offline";
+ $("connection").innerHTML=live?`<b class="avatar">${initials(member)}</b><span>${esc(member)}<small>${esc(profileTitle())}</small></span>`:"Offline";
  if(locked){
    $("content").replaceChildren();
    document.querySelector("nav").replaceChildren();
@@ -625,7 +630,7 @@ $("form").addEventListener("change",e=>{if(e.target.name==="outcome")updatePlann
 function workspace(){
  if(window.BCX_LOCAL)return modal("Offline copy","Edits in this file stay on this device.");
  if(live){
-   if(state.role!=="Admin")return modal("Team workspace",`<p>Signed in as ${esc(member)} · ${esc(state.role==="Admin"?"LCVP IM · Admin":state.role)}</p>${btn("My calendar","calendar")} ${btn("Sign out","logout")}`);
+   if(state.role!=="Admin")return modal("Team workspace",`<p>Signed in as ${esc(member)} · ${esc(profileTitle())}</p>${btn("My calendar","calendar")} ${btn("Sign out","logout")}`);
    modal("Team workspace",`<p>Signed in as ${esc(member)}. Changes save automatically to Google Sheets.</p><p class="sub"><a href="${esc(state.sheet)}" target="_blank" rel="noopener">Open workbook ↗</a></p>${btn("My calendar","calendar")} ${btn("Sign out","logout")}`);
    return;
  }
