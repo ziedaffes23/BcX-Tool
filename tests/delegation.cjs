@@ -74,6 +74,33 @@ global.fetch=async(endpoint,options)=>{
    assert.equal(activities.length,2);
    assert(activities.every(a=>a.Actor==="junior"&&a.actorId===m.id&&a["Responsible VP"]==="Adem Bahri"));
  }
+ const calendar=require("../public/calendar.js");
+ const fetchCalendar=async(key,expected=200)=>{
+   let result,status;
+   await handler({method:"GET",query:{calendar:key},headers:{}},{setHeader(){},status(n){status=n;return this},send(s){result=s},json(){}});
+   assert.equal(status,expected);
+   return result;
+ };
+ const planned={...p,id:"activity-test-003",outcome:"Meeting booked",when:"2036-03-09T14:30",duration:"45",place:"Room 1, Thyna"};
+ await run(m.session,"contact",{...planned,when:"2020-01-01T10:30"},400);
+ const saved=await run(m.session,"contact",planned);
+ assert(saved.meeting);
+ const key=(await run(m.session,"calendar")).key;
+ const file=await fetchCalendar(key);
+ assert.match(file,/DTSTART:20360309T133000Z/);
+ assert.match(file,/DTEND:20360309T141500Z/);
+ assert.match(file,/TRIGGER:-PT1H/);
+ assert.match(file,/Alpha/);
+ assert(!file.includes("Waiting"));
+ assert(!((await fetchCalendar((await run(v,"calendar")).key)).includes("Alpha")));
+ assert((await run(m.session,"read")).activities.some(e=>e.meeting));
+ await run(m.session,"renewCalendar");
+ await fetchCalendar(key,404);
+ const safe=calendar.file([{title:"a".repeat(75)+"é\nATTENDEE:bad",start:0,end:60000,id:"test"}]);
+ assert(!safe.includes("\nATTENDEE"));
+ assert(safe.split("\r\n").every(x=>Buffer.byteLength(x)<=75));
+ console.log("PASS calendar time, alarm, escaping, user scope, link revocation");
+
  await grant(v,peer.id,m.id);
  await run(m.session,"contact",p,403);
  assert.equal((await run(m.session,"read")).partners.length,0);

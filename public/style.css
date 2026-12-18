@@ -628,112 +628,112 @@ footer .credit{border-left:1px solid #ffffff29;padding-left:18px;text-align:left
 }
 
 /* BcX Connect · ruby */
-:root{--bg:#2a1019;--panel:#37141d;--field:#2c1019;--line:#ffffff17;--muted:#e0bfc4;--text:#fff6f3;--hot:#ffb2a6;--red:#ff2c2c;--radius:24px;--gap:16px}
-body{background:radial-gradient(ellipse at 15% 15%,#782b35,transparent 64%),linear-gradient(140deg,#45131c,#541d29 60%,#34151f);background-attachment:fixed;font-family:"Segoe UI Variable","Segoe UI",sans-serif}
+:root{--bg:#1c212b;--panel:#232832;--field:#1d222c;--line:#ffffff17;--muted:#cdd2dc;--text:#fff6f3;--hot:#cbd0da;--red:#ff2c2c;--radius:24px;--gap:16px}
+body{background:radial-gradient(ellipse at 15% 15%,#4a4f59,transparent 64%),linear-gradient(140deg,#282d37,#343943 60%,#232832);background-attachment:fixed;font-family:"Segoe UI Variable","Segoe UI",sans-serif}
 #desk{max-width:1720px;margin:auto}
 #desk main{max-width:100%;padding:0 clamp(18px,4vw,70px) 45px}
-#desk aside{background:#47151ff2;box-shadow:0 1px #ffffff0b;padding:14px clamp(16px,3vw,44px);gap:12px}
-#desk nav{background:#32121a;box-shadow:inset 0 1px 2px #230812aa;border:1px solid #ffffff0a}
-#desk nav button{color:#f8dade;padding-inline:12px}
-#desk nav button:hover{background:#58232d}
-#desk nav button.active,.primary,#submitLogin,.segmented .chosen,.spotBottom [data-action="Email"]{background:var(--red);color:#160604;box-shadow:inset 0 1px #ffffff3b,0 5px 20px #ff25252b}
+#desk aside{background:#2a2f39f2;box-shadow:0 1px #ffffff0b;padding:14px clamp(16px,3vw,44px);gap:12px}
+#desk nav{background:#20252f;box-shadow:inset 0 1px 2px #151a24aa;border:1px solid #ffffff0a}
+#desk nav button{color:#e6ebf5;padding-inline:12px}
+#desk nav button:hover{background:#393e48}
+#desk nav button.active,.primary,#submitLogin,.segmented .chosen,.spotBottom [data-action="Email"]{background:var(--red);color:#0c111b;box-shadow:inset 0 1px #ffffff3b,0 5px 20px #ff25252b}
 #desk #connection .avatar{box-shadow:0 0 0 3px #fff8ec}
-#desk #syncStatus{color:#f0d3d5}
+#desk #syncStatus{color:#dee3ed}
 #desk header{height:57px}
-#desk .find,#desk .toolbar input,#desk select,#desk textarea,#desk input,#signin input{background:#32131c;border-color:#ffffff14;color:#fff2f1}
-#desk .find{color:#f9cdd1;min-width:200px;justify-content:space-between}
+#desk .find,#desk .toolbar input,#desk select,#desk textarea,#desk input,#signin input{background:#212630;border-color:#ffffff14;color:#fff2f1}
+#desk .find{color:#dee3ed;min-width:200px;justify-content:space-between}
 #desk .find kbd{border-color:#ffffff24}
 #desk header>.buttons{justify-content:space-between}
 #desk .head{margin:0 0 18px}
 .head h1{font-size:38px;font-weight:620}
 .head p,.guide,.lead,.sub,.emptybox p,.history p,dt,small,.job p,#form p{color:var(--muted)}
-button{background:#461b26;border-color:#ffffff18}
-button:hover,.primary:hover,#submitLogin:hover{background:#682536;color:white}
-.surface,.panel,.scoreboard,.metricstrip,.summaryPanel,.spot,.agenda,.roster,.accounts,.leads{background:linear-gradient(130deg,#411822,#301019);border:1px solid #ffffff0c;color:var(--text);box-shadow:0 8px 25px #220b130e}
-.snapshot .metricstrip button,.lane button,.job p,.detailgrid,.tiles>div{background:#53212c}
-.snapshot .metricstrip button:hover,.lane button:hover,.roster tr:hover,tr:hover{background:#672934}
-.lane,.spotInfo,.segmented,dialog,.history article:before,.attention b,.spotList .picked,.spotList .picked:hover{background:#290f17}
-.lane .slot{border-color:#ffffff25;color:#daafb4}
-.lane h3,.roster small,.accounts small,.agenda small,.roster th,.spotInfo small,.spotList small,.leads small,.spotList .picked small,.leads .quiet,.leads .miniGoal,.agenda .name,.recent>button span,.leader small{color:#edc7ca}
-.roster th,.agenda h3,th{background:#491a24;color:#f4d6d7}
-.roster .late,.accounts button.textAction,.agenda .danger,.late,.miss{background:#6d1724;color:#ffb5af}
-.leads button,.accounts button,.roster button,.agenda button{background:#602431;color:white}
+button{background:#2e333d;border-color:#ffffff18}
+button:hover,.primary:hover,#submitLogin:hover{background:#424751;color:white}
+.surface,.panel,.scoreboard,.metricstrip,.summaryPanel,.spot,.agenda,.roster,.accounts,.leads{background:linear-gradient(130deg,#2a2f39,#1e232d);border:1px solid #ffffff0c;color:var(--text);box-shadow:0 8px 25px #161b250e}
+.snapshot .metricstrip button,.lane button,.job p,.detailgrid,.tiles>div{background:#363b45}
+.snapshot .metricstrip button:hover,.lane button:hover,.roster tr:hover,tr:hover{background:#424751}
+.lane,.spotInfo,.segmented,dialog,.history article:before,.attention b,.spotList .picked,.spotList .picked:hover{background:#1b202a}
+.lane .slot{border-color:#ffffff25;color:#c0c5cf}
+.lane h3,.roster small,.accounts small,.agenda small,.roster th,.spotInfo small,.spotList small,.leads small,.spotList .picked small,.leads .quiet,.leads .miniGoal,.agenda .name,.recent>button span,.leader small{color:#d6dbe5}
+.roster th,.agenda h3,th{background:#2e333d;color:#e2e7f1}
+.roster .late,.accounts button.textAction,.agenda .danger,.late,.miss{background:#3a3f49;color:#cfd4de}
+.leads button,.accounts button,.roster button,.agenda button{background:#3d424c;color:white}
 .leads .quiet,.leads .miniGoal,.agenda .name{background:none}
-.leads button:hover,.roster button:hover,.accounts button:hover,.agenda button:hover,.leads .quiet:hover,.leads .miniGoal:hover,.agenda .name:hover,.spotList button:hover{background:#7c2f3f}
+.leads button:hover,.roster button:hover,.accounts button:hover,.agenda button:hover,.leads .quiet:hover,.leads .miniGoal:hover,.agenda .name:hover,.spotList button:hover{background:#4f545e}
 .leads .leader,.accounts .account,.roster td,.agenda .appointment,.roster th{border-color:var(--line)}
 .spotList button{color:#fff9f2}
-.spotList button.picked{background:linear-gradient(100deg,#a32433,#661f28)}
+.spotList button.picked{background:linear-gradient(100deg,#a32433,#3b404a)}
 .spotList{scrollbar-color:#a4434a transparent}
-.chip,.count,.statusTag,.no-volume,#notice:not(:empty),.msg{background:#5b2430;color:#ffe0df}
+.chip,.count,.statusTag,.no-volume,#notice:not(:empty),.msg{background:#3b404a;color:#ffe0df}
 .meter,.leads .meter{background:#ffffff19}
 .leads .meter i{background:#ff4845}
 .gridline{border-color:#ffffff1e}
-.gridline span,.column span,.periodtotal,.goalrow .split>div,.segmented button{color:#dfb7bd}
-.overview .column i{border-color:#360f19}
-.column b{background:#802c38}
-#desk select option{background:#361720}
-#desk input::placeholder,#signin input::placeholder{color:#c6a4a9}
-#login{background:radial-gradient(ellipse at 65% 15%,#6e232b,#30121d 74%)}
-.poster{background:radial-gradient(ellipse at 50% 55%,#501720,#220d15 75%);border-color:#ffffff13}
+.gridline span,.column span,.periodtotal,.goalrow .split>div,.segmented button{color:#c7ccd6}
+.overview .column i{border-color:#20252f}
+.column b{background:#4e535d}
+#desk select option{background:#252a34}
+#desk input::placeholder,#signin input::placeholder{color:#b2b7c1}
+#login{background:radial-gradient(ellipse at 65% 15%,#40454f,#20252f 74%)}
+.poster{background:radial-gradient(ellipse at 50% 55%,#2e333d,#171c26 75%);border-color:#ffffff13}
 #signin label,#reveal{color:#ffe0df}
 footer .credit,footer strong{color:#ffded9}
 footer{border-color:#ffffff12}
 .salute{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 24px}
-.salute h1{color:#fac6c3;font-size:clamp(22px,2vw,32px);letter-spacing:-.045em}
+.salute h1{color:#d9dee8;font-size:clamp(22px,2vw,32px);letter-spacing:-.045em}
 .salute strong{color:#fff9ed;font-weight:700}
 .hub{display:grid;grid-template-columns:minmax(0,2fr) minmax(270px,1fr) 68px;gap:22px;align-items:stretch}
-.hero{position:relative;isolation:isolate;min-height:clamp(225px,19vw,310px);border-radius:30px;background:radial-gradient(circle at 63% 7%,#ff9566,transparent 57%),linear-gradient(125deg,#e32a31,#ad1224 60%,#711534);display:flex;align-items:center}
+.hero{position:relative;isolation:isolate;min-height:clamp(225px,19vw,310px);border-radius:30px;background:radial-gradient(circle at 63% 7%,#b0b5bf,transparent 57%),linear-gradient(125deg,#e32a31,#ad1224 60%,#3e434d);display:flex;align-items:center}
 .hero:before{content:"";position:absolute;inset:0;border-radius:inherit;background:repeating-linear-gradient(120deg,transparent 0 18px,#fff3ce0a 18px 19px);z-index:-1}
-.hero>div{position:relative;z-index:1;padding:26px 0 26px 5%;max-width:52%;text-shadow:0 2px 15px #7a0b22a1}
+.hero>div{position:relative;z-index:1;padding:26px 0 26px 5%;max-width:52%;text-shadow:0 2px 15px #393e48a1}
 .hero h2{font-weight:720;letter-spacing:-.055em;font-size:clamp(31px,3.05vw,51px);line-height:1.1;margin:14px 0 10px}
 .hero p{color:#fff9f1;font-size:14px;max-width:240px;margin-bottom:20px}
-.hero small{display:inline-block;padding:5px 12px;border-radius:40px;font-size:10px;letter-spacing:1px;background:#fff0b5;color:#4a1928;font-weight:750;text-shadow:none}
-.hero button{background:#fff8ef;color:#39111b;padding:10px 17px;font-weight:650}
+.hero small{display:inline-block;padding:5px 12px;border-radius:40px;font-size:10px;letter-spacing:1px;background:#fff0b5;color:#2f343e;font-weight:750;text-shadow:none}
+.hero button{background:#fff8ef;color:#222731;padding:10px 17px;font-weight:650}
 .hero button:hover{background:#ffe5b2}
-.oct{width:56%;height:114%;position:absolute;right:0;bottom:0;filter:drop-shadow(0 10px 11px #49082152);pointer-events:none}
+.oct{width:56%;height:114%;position:absolute;right:0;bottom:0;filter:drop-shadow(0 10px 11px #262b3552);pointer-events:none}
 .shortlist{display:grid;grid-template-rows:repeat(3,1fr);gap:11px}
-.shortlist button{justify-content:start;gap:13px;text-align:left;background:linear-gradient(115deg,#37151e,#2a0f16);border:0;padding:11px 16px 11px 12px;font-size:15px;border-radius:22px}
+.shortlist button{justify-content:start;gap:13px;text-align:left;background:linear-gradient(115deg,#242933,#1b202a);border:0;padding:11px 16px 11px 12px;font-size:15px;border-radius:22px}
 .shortlist b{margin-left:auto;font-size:22px}
 .shortlist i,.orbKeys i{display:grid;place-items:center;background:linear-gradient(135deg,#ff675a,#dc2033);width:48px;aspect-ratio:1;border-radius:16px;color:#fff8eb}
-.shortlist button:nth-child(2) i,.orbKeys span:nth-child(2) i{background:linear-gradient(135deg,#fff7be,#ffb964);color:#41121b}
+.shortlist button:nth-child(2) i,.orbKeys span:nth-child(2) i{background:linear-gradient(135deg,#fff7be,#bec3cd);color:#262b35}
 .shortlist button:nth-child(3) i,.orbKeys span:nth-child(3) i{background:linear-gradient(135deg,#cbafff,#7654c4)}
 .shortlist i svg{width:24px;height:24px}
-.contactRail{grid-area:1/3/4/4;background:linear-gradient(#34131b,#260d15);border-radius:32px;display:flex;align-items:center;gap:22px;flex-direction:column;padding:24px 6px;align-self:start}
+.contactRail{grid-area:1/3/4/4;background:linear-gradient(#212630,#181d27);border-radius:32px;display:flex;align-items:center;gap:22px;flex-direction:column;padding:24px 6px;align-self:start}
 .contactRail button{width:43px;height:43px;padding:0;border-radius:50%;box-shadow:0 0 0 2px #ffffff22}
 .contactRail button:last-child span{display:none}
 .contactRail button:hover{box-shadow:0 0 0 3px #ff6669}
 .hub h2:not(.hero h2){font-size:20px;letter-spacing:-.65px;font-weight:650}
 .hub .split{margin:0 5px 14px}
 .covers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-.cover{position:relative;isolation:isolate;overflow:hidden;min-height:clamp(170px,14vw,260px);border-radius:26px;padding:16px;align-items:end;justify-content:start;color:white;text-align:left;background:linear-gradient(150deg,#ff6b49,#b81140 55%,#4b0a27)}
-.cover:nth-child(2){background:linear-gradient(145deg,#ffb846,#d84021 57%,#6f1c29)}
+.cover{position:relative;isolation:isolate;overflow:hidden;min-height:clamp(170px,14vw,260px);border-radius:26px;padding:16px;align-items:end;justify-content:start;color:white;text-align:left;background:linear-gradient(150deg,#ff6b49,#b81140 55%,#292e38)}
+.cover:nth-child(2){background:linear-gradient(145deg,#b7bcc6,#d84021 57%,#3e434d)}
 .cover:nth-child(3){background:linear-gradient(145deg,#a977df,#5b356a 66%,#241134)}
 .cover svg{position:absolute;inset:0;width:100%;height:86%;z-index:-2;transition:transform .3s}
 .cover:hover svg{transform:scale(1.09) rotate(-5deg)}
-.cover:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(transparent 32%,#190810e8)}
+.cover:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(transparent 32%,#111620e8)}
 .cover span{font-size:22px;font-weight:700;line-height:1.25}
 .cover small{display:block;font-size:12px;color:#ffe7e2;font-weight:500;margin-top:5px}
 .orbitBlock{grid-area:2/2/4/3;display:flex;flex-direction:column}
-.orbitPanel{flex:1;display:flex;flex-direction:column;justify-content:space-evenly;background:radial-gradient(ellipse at 85% 100%,#633139,#2d1019 70%);border:0;border-radius:29px;padding:17px;gap:18px}
+.orbitPanel{flex:1;display:flex;flex-direction:column;justify-content:space-evenly;background:radial-gradient(ellipse at 85% 100%,#454a54,#1d222c 70%);border:0;border-radius:29px;padding:17px;gap:18px}
 .orb{position:relative;display:grid;place-items:center;width:min(75%,190px);aspect-ratio:1}
-.orb:before,.orb:after{content:"";position:absolute;inset:0;background:conic-gradient(#ff2c2c,#ff9c77,#fff1aa,#a882ff,#e54a63,#ff2c2c);border-radius:44% 56% 42% 58%/57% 44% 56% 43%;transform:rotate(28deg)}
+.orb:before,.orb:after{content:"";position:absolute;inset:0;background:conic-gradient(#ff2c2c,#b7bcc6,#fff1aa,#a882ff,#e54a63,#ff2c2c);border-radius:44% 56% 42% 58%/57% 44% 56% 43%;transform:rotate(28deg)}
 .orb:after{opacity:.78;transform:rotate(118deg);inset:1%}
-.orb>div{display:flex;flex-direction:column;align-items:center;justify-content:center;position:absolute;z-index:1;inset:8%;background:#31121c;border:1px solid #ffcfba44;box-shadow:inset 0 0 0 7px #30131c,inset 0 0 0 8px #ffffff10;border-radius:50%}
+.orb>div{display:flex;flex-direction:column;align-items:center;justify-content:center;position:absolute;z-index:1;inset:8%;background:#20252f;border:1px solid #dce1eb44;box-shadow:inset 0 0 0 7px #20252f,inset 0 0 0 8px #ffffff10;border-radius:50%}
 .orb strong{font-size:36px;font-weight:650;letter-spacing:-1px}
 .orbKeys{display:flex;justify-content:space-evenly;width:100%;gap:6px}
 .orbKeys span{display:grid;justify-items:center;gap:4px;font-size:17px}
 .orbKeys i{width:37px;border-radius:50%}
-.issuesBar{display:grid;grid-template-columns:repeat(4,1fr);border-radius:23px;background:linear-gradient(100deg,#a12c32,#34111c 86%);overflow:hidden}
-.issuesBar button{border:0;border-right:1px solid var(--line);border-radius:0;background:transparent;display:grid;padding:16px 8px;color:#f7d8d6;font-size:12px}
+.issuesBar{display:grid;grid-template-columns:repeat(4,1fr);border-radius:23px;background:linear-gradient(100deg,#a12c32,#212630 86%);overflow:hidden}
+.issuesBar button{border:0;border-right:1px solid var(--line);border-radius:0;background:transparent;display:grid;padding:16px 8px;color:#e3e8f2;font-size:12px}
 .issuesBar b{font-size:23px;color:white;line-height:1}
-.issuesBar button:hover,.shortlist button:hover{background:#852734}
+.issuesBar button:hover,.shortlist button:hover{background:#4c515b}
 .adminGrid{margin-top:22px}
 .adminGrid .shortcuts{grid-area:1/2}
 .adminGrid .recent{grid-column:1/-1}
 .summaryPanel,.scoreboard{position:relative;isolation:isolate;overflow:hidden}
 .summaryPanel .oct,.scoreboard .oct{width:31%;height:115%;right:-3%;opacity:.18;z-index:-1}
-.summaryPanel{background:linear-gradient(120deg,#792030,#431622)}
-.teamStats{background:linear-gradient(115deg,#a52632,#30131c)}
+.summaryPanel{background:linear-gradient(120deg,#444953,#2a2f39)}
+.teamStats{background:linear-gradient(115deg,#a52632,#20252f)}
 @media(prefers-reduced-motion:no-preference){.orb:before{animation:spinHub 19s linear infinite}.orb:after{animation:spinHub 15s linear reverse infinite}.hero .oct{animation:appear .55s ease-out}.cover:hover{transform:translateY(-3px)}}
 @keyframes spinHub{from{rotate:0deg}to{rotate:360deg}}
 @keyframes appear{from{transform:translateY(8px);opacity:0}}
@@ -795,3 +795,44 @@ footer{border-color:#ffffff12}
  .issuesBar button{font-size:10px}
  .issuesBar b{font-size:20px}
 }
+
+@font-face{font-family:Manrope;src:url(manrope.woff2) format('woff2');font-weight:200 800;font-display:swap}
+body,button,input,select,textarea,kbd,#desk .brand,#desk h1,#desk h2,#login h1,.posterTitle{font-family:Manrope,system-ui,sans-serif}
+body,#login{background:radial-gradient(ellipse at 12% 0%,#39445a,transparent 72%),#202634;background-attachment:fixed}
+#desk aside{background:#19202df5}
+#desk .brand img{filter:none;object-fit:contain;width:38px;height:38px;opacity:1}
+#desk .brand{gap:10px;letter-spacing:-.5px;font-size:17px;font-weight:800}
+#desk .brand b{font-weight:550}
+#desk .brand small{font-size:10px;color:#c0c9d9;letter-spacing:.25px}
+#desk nav button{letter-spacing:-.2px}
+.hero{background:radial-gradient(ellipse at 80% 12%,#ffc794,transparent 48%),linear-gradient(115deg,#faeee4,#ffd8cf 52%,#ed887c)}
+.hero>div{text-shadow:none}
+.hero h2,.hero p{color:#252233}
+.hero p{font-weight:550}
+.hero button,.hero small{background:#252939;color:white}
+.hero button:hover{background:#454e62}
+.hero small{background:#fff9f0;color:#9c2924}
+.covers button.cover{background:linear-gradient(140deg,#faffff,#c5f0f0);color:#172c35;display:flex;flex-direction:column;align-items:start;justify-content:space-between;gap:8px;border:none}
+.covers .cover:has(.bd){background:linear-gradient(140deg,#fffcf5,#fce1bf)}
+.covers .cover:has(.igv){background:linear-gradient(140deg,#fff8f2,#ffd1ca)}
+.cover:before{display:none}
+.cover small{color:#394457;font-weight:600}
+.cover img{height:clamp(92px,7.7vw,142px);width:100%;object-fit:contain;align-self:center;transition:transform .3s}
+.cover img.bd{mix-blend-mode:multiply;transform:scale(1.3)}
+.cover:hover img{scale:1.06}
+.issuesBar,.summaryPanel,.teamStats{background:linear-gradient(120deg,#404c62,#252e40)}
+.orbitPanel,.shortlist button,.contactRail{background:linear-gradient(135deg,#242c3c,#171d29)}
+#desk .salute h1{color:#d7e0f0}
+#desk nav button.active,#desk .primary,#submitLogin{background:#ff2c2c;color:#100608;font-weight:750}
+#desk .primary:hover,#submitLogin:hover{background:#ff7069}
+@media(max-width:1250px){#desk nav button{padding-inline:6px}}
+@media(max-width:590px){#desk .brand img{width:32px;height:32px}.cover img{height:68px}.cover small{line-height:1.35}.hero h2{font-size:clamp(19px,6vw,26px)}}
+#form .planning{padding:14px;border-radius:16px;background:#ffffff09;margin:15px 0}
+#form .planning[hidden]{display:none}
+#form .planning p{margin:8px 0;font-size:13px}
+#form .planning input{min-width:0;width:100%}
+#form .planning label{min-width:0}
+#form .buttons a{color:#ffccbe;text-decoration:underline}
+
+.cover img.bd{filter:contrast(1.08)}
+#form .planning{overflow-wrap:anywhere}.planning .buttons{margin-top:12px}

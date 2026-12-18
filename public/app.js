@@ -213,7 +213,7 @@ function teamTable(items){
  const rows=PEOPLE.map((name,i)=>{
    const assigned=state.partners.filter(r=>r.Owner===name);
    const entries=items.filter(e=>e["Responsible VP"]===name);
-   const numbers=[assigned.length,entries.filter(e=>e.Type==="Cold call").length,entries.filter(e=>e.Type==="Email").length,entries.filter(e=>e.Type.endsWith("Meeting")).length,assigned.filter(won).length];
+   const numbers=[assigned.length,entries.filter(e=>e.Type==="Cold call").length,entries.filter(e=>e.Type==="Email").length,entries.filter(e=>e.Type.endsWith("Meeting")&&!e.meeting).length,assigned.filter(won).length];
    const late=assigned.filter(isOverdue).length;
    return `<tr><td><div class="identity"><b class="avatar shade${i}">${initials(name)}</b><div><strong>${esc(name)}</strong><small>${entries.length?esc(date(entries.at(-1)["Recorded at"])):"No activity in range"}</small></div></div></td>
    ${numbers.map((n,j)=>`<td data-label="${["Assigned","Calls","Emails","Meetings","Signed"][j]}">${n}</td>`).join("")}
@@ -346,7 +346,7 @@ function board(rows){
 }
 function agenda(rows){
  let day="";
- return `<div class="agenda">${rows.map(r=>{
+ return `${live?btn("My calendar","calendar"):""}<div class="agenda">${rows.map(r=>{
  const next=r["Next follow-up"];
  const label=day===next?"":`<h3 class="${isOverdue(r)?"danger":""}">${next===today()?"Today":esc(next)} ${isOverdue(r)?" · Overdue":""}</h3>`;
  day=next;
@@ -389,12 +389,9 @@ function mascot(){
  <path d="M349 183Q350 240 273 228" fill="none" stroke="#30162e" stroke-width="8"/><rect x="252" y="216" width="40" height="21" rx="10" fill="#2b1936"/><circle cx="264" cy="226" r="5" fill="#ff6258"/>
  </g></svg>`;
 }
-function badgeArt(i){
- const art=[
- `<g transform="translate(108 66) rotate(-21)" stroke="#fcbbb2" stroke-width="2" fill="none"><circle r="53" fill="#8c1739"/><ellipse rx="30" ry="53"/><ellipse rx="53" ry="18"/><path d="M0 -53V53M-53 0H53"/><ellipse rx="94" ry="20" transform="rotate(-12)" stroke="#ffe898" stroke-width="4"/><circle cx="80" cy="-27" r="6" fill="#fff4bc"/></g>`,
- `<g transform="translate(102 65) rotate(12)"><path d="M-78 19L78-53 31 55 4 20 -34 39 -23 9Z" fill="#ffd898"/><path d="M78-53L-23 9 -34 39 4 20Z" fill="#ca4937"/><path d="M78-53L4 20 31 55Z" fill="#ffad5a"/><path d="M-32 44Q-46 65-83 51" fill="none" stroke="#ffedba" stroke-width="3" stroke-dasharray="4 5"/></g>`,
- `<circle cx="109" cy="53" r="42" fill="#ffdd8c"/><path d="M0 99L45 33 93 93 149 47 220 107V157H0Z" fill="#a43e60"/><path d="M0 120L89 45 163 117 220 60V160H0Z" fill="#4f2751"/><path d="M65 65L89 45 112 68 92 60 84 67 80 59Z" fill="#ffb997"/><path d="M90 42V10L126 19 91 29" fill="#ff2c2c" stroke="#ffddd4" stroke-width="2"/>`];
- return `<svg aria-hidden="true" viewBox="0 0 210 160">${art[i%3]}</svg>`;
+function badgeArt(department){
+ const code=department.toLowerCase().includes("bd")?"bd":department.toLowerCase().includes("gv")?"igv":"igt";
+ return `<img alt="" class="${code}" src="${code}.${code==="bd"?"jpg":"png"}">`;
 }
 function orbitPanel(items){
  const nums=[["Cold call","Calls",items.filter(e=>e.Type==="Cold call").length],["Email","Emails",items.filter(e=>e.Type==="Email").length],["Members","Other",items.filter(e=>!["Cold call","Email"].includes(e.Type)).length]];
@@ -437,7 +434,7 @@ function overview(){
  <div class="hub">
  <section class="hero"><div><small>LC THYNA &nbsp; · &nbsp; 27.28</small><h2>BcX Connect</h2><p>${missing.length?missing.length+" department "+(missing.length===1?"goal needs":"goals need")+" a target.":signed+" of "+quota+" partnerships signed."}</p>${btn("Performance","view",4)}</div>${mascot()}</section>
  <div class="shortlist">${stats.slice(0,3).map(([key,label,value,action,id])=>`<button data-action="${action}" data-id="${id}"><i>${icon(key)}</i><span>${label}</span><b>${value}</b>${icon("detail")}</button>`).join("")}</div>
- <section class="departments"><div class="split"><h2>Departments</h2>${btn("All members · "+members.length,"view",5,"quiet")}</div><div class="covers">${state.targets.filter(t=>t.Department).map((t,i)=>`<button class="cover" data-action="reviewVP" data-id="${esc(t["Department owner"])}">${badgeArt(i)}<span>${esc(t.Department)}<small>${esc(t["Department owner"])}</small></span></button>`).join("")}</div></section>
+ <section class="departments"><div class="split"><h2>Departments</h2>${btn("All members · "+members.length,"view",5,"quiet")}</div><div class="covers">${state.targets.filter(t=>t.Department).map((t,i)=>`<button class="cover" data-action="reviewVP" data-id="${esc(t["Department owner"])}">${badgeArt(t.Department)}<span>${esc(t.Department)}<small>${esc(t["Department owner"])}</small></span></button>`).join("")}</div></section>
  <section class="orbitBlock"><div class="split"><h2>Team activity</h2>${btn("Log","view",3,"quiet")}</div>${orbitPanel(report.items)}</section>
  <div class="issuesBar">${issues.map(([symbol,n,label,action,id])=>`<button data-action="${action}" data-id="${id}"><b>${n}</b><span>${label}</span></button>`).join("")}</div>
  <div class="contactRail" aria-label="Department leads">${icon("Members")}${state.targets.filter(t=>t.Department).map((t,i)=>`<button data-action="reviewVP" data-id="${esc(t["Department owner"])}" aria-label="${esc(t["Department owner"])}" title="${esc(t["Department owner"])}" class="avatar shade${i}">${initials(t["Department owner"])}</button>`).join("")}${btn("Users","view",6)}</div></div>
@@ -503,28 +500,93 @@ function edit(r,assignOnly=false,resume=""){
 }
 function detail(r){
  const pairs=HEADERS.filter(k=>r[k]&&!["ID","Name","Org ID"].includes(k));
- modal(r.Name,`<div class="buttons">${fieldTeam()||state.role==="VP"&&r.Owner&&r.Owner!==member?"":btn("Edit","edit",r.ID)+btn("Assign VP","assign",r.ID)}${assignmentControl(r)}${actionButtons(r,false)}${ownWork(r)?btn("Meeting","Meeting",r.ID)+btn("Follow-up","Follow-up",r.ID):""}</div>
+ modal(r.Name,`<div class="buttons">${fieldTeam()||state.role==="VP"&&r.Owner&&r.Owner!==member?"":btn("Edit","edit",r.ID)+btn("Assign VP","assign",r.ID)}${assignmentControl(r)}${actionButtons(r,false)}${ownWork(r)?btn("Schedule meeting","schedule",r.ID)+btn("Log meeting","Meeting",r.ID)+btn("Follow-up","Follow-up",r.ID):""}</div>
  <dl class="detailgrid">${pairs.map(k=>`<div><dt>${esc(k)}</dt><dd>${esc(k==="Funnel Stage"?stages[r[k]]||r[k]:r[k])}</dd></div>`).join("")}</dl><h3>Touchpoint history</h3>${timeline(events(r))}`);
 }
-function outreach(r,type){
+function outreach(r,type,schedule=false){
  if(!r.Owner)return edit(r,true,type);
  if(!ownWork(r))throw Error("Only the assigned teammate or responsible VP can log outreach.");
  const email=type==="Email",id=crypto.randomUUID(),phone=(r.Phone||"").replace(/[^+\d]/g,"");
  const message="Bonjour,\n\nJe suis "+(live?member:r.Owner)+", membre de l’équipe AIESEC à Thyna. Nous souhaitons échanger avec "+r.Name+" sur vos priorités et explorer une collaboration autour du développement des jeunes.\n\nSeriez-vous disponible pour un échange de 15 minutes cette semaine ?\n\nBien cordialement,\n"+(live?member:r.Owner)+"\nAIESEC à Thyna";
  const info=`<p>${esc(r.Name)} · ${esc(live?member:r.Owner)} · ${esc(date(new Date().toISOString()))}</p>`;
  if(email&&(!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(r.Email?.trim()||"")||/^x@x\.x$/i.test(r.Email.trim())))return modal("Verify recipient",info+'<p class="msg">Add a valid partner email before sending.</p>'+(fieldTeam()?"<p>Ask your VP to correct the address.</p>":btn("Edit partner","edit",r.ID)));
- const form=email?`<p>To ${esc(r.Email)}</p>${fieldTeam()?'<p class="guide">Sent through the LC’s connected Google account under your VP’s name. Your name and contact email will appear at the end.</p>':""}${live?"":'<p class="msg">Preview only. Sign in to send and save the email to the team log.</p>'}<div class="fields">${field("subject","AIESEC à Thyna × "+r.Name+" | Proposition de partenariat","text","Subject",true)}${field("nextDate","","date","Next follow-up")}${field("output",message,"area","Message",true)}</div>`:`<p class="sub">${phone?'<a href="tel:'+phone+'">Dial '+esc(r.Phone)+'</a>':"Phone unavailable"}</p><div class="fields">${type==="Meeting"?field("meetingType","",["","Virtual Meeting","Physical Meeting"],"Meeting format",true):""}${field("outcome","",["","Interested","No answer","Call back","Meeting booked","Proposal requested","Declined","Wrong number","Completed"],"Outcome",true)}${field("nextDate","","date","Next follow-up")}${field("output","","area","Output / conversation notes",true)}${field("proof","","url","Document or proof link")}</div>`;
- modal(type,info+form,email&&!live?null:async values=>{
+ const form=email?`<p>To ${esc(r.Email)}</p>${fieldTeam()?'<p class="guide">Sent through the LC’s connected Google account under your VP’s name. Your name and contact email will appear at the end.</p>':""}${live?"":'<p class="msg">Preview only. Sign in to send and save the email to the team log.</p>'}<div class="fields">${field("subject","AIESEC à Thyna × "+r.Name+" | Proposition de partenariat","text","Subject",true)}${field("nextDate","","date","Next follow-up")}${field("output",message,"area","Message",true)}</div>`:`<p class="sub">${phone?'<a href="tel:'+phone+'">Dial '+esc(r.Phone)+'</a>':"Phone unavailable"}</p><div class="fields">${type==="Meeting"?field("meetingType","",["","Virtual Meeting","Physical Meeting"],"Meeting format",true):""}${field("outcome",schedule?"Meeting booked":"",["","Interested","No answer","Call back","Meeting booked","Proposal requested","Declined","Wrong number","Completed"],"Outcome",true)}${field("nextDate","","date","Next follow-up")}${field("output","","area","Output / conversation notes",true)}${field("proof","","url","Document or proof link")}${planningFields()}</div>`;
+ modal(schedule?"Schedule meeting":type,info+form,email&&!live?null:async values=>{
+  if(schedule&&!values.output.trim())values.output=values.meetingType;
   if(!values.output.trim())throw Error("Add the message or outcome notes.");
-  await contact({...values,type:values.meetingType||type,id,partnerId:r.ID,owner:r.Owner,to:(r.Email||"").trim()});switchView(1);
+  const planned=!email&&values.outcome==="Meeting booked";
+  if(planned){
+   CalendarKit.schedule(values.when,values.duration,values.place);
+   values.nextDate=values.nextDate||values.when.slice(0,10);
+  }
+  const saved=await contact({...values,type:values.meetingType||type,id,partnerId:r.ID,owner:r.Owner,to:(r.Email||"").trim()});switchView(1);
+  if(saved?.meeting)return ()=>calendarPanel(saved.eventId);
  },email?"Send email":"Log "+type.toLowerCase());
+ if(schedule){
+  const f=$("form").elements;
+  f.outcome.closest("label").hidden=true;
+  f.output.required=false;
+  f.output.closest("label").firstChild.textContent="Agenda (optional)";
+  f.proof.closest("label").hidden=true;
+  f.nextDate.closest("label").hidden=true;
+  $("form").querySelector(".sub")?.remove();
+ }
+ if(!email){
+  $("form").querySelector('[type="submit"]').dataset.normal="Log "+type.toLowerCase();
+  updatePlanning();
+ }
 }
+
+function myMeetings(){
+ return state.activities.filter(e=>e.meeting&&e.actorId===state.team?.self&&e.meeting.end>Date.now())
+ .map(e=>({...e.meeting,title:"BcX · "+e.Partner,id:e["Event ID"],created:Date.parse(e["Recorded at"])}))
+ .sort((a,b)=>a.start-b.start);
+}
+const localMeetingTime=e=>new Date(e.start).toLocaleString("en-GB",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Tunis"});
+function calendarPanel(id){
+ const list=myMeetings().filter(e=>!id||e.id===id);
+ modal(id?"Meeting scheduled":"My calendar",list.map(e=>{
+   const params=new URLSearchParams({action:"TEMPLATE",text:e.title,dates:CalendarKit.stamp(e.start)+"/"+CalendarKit.stamp(e.end),location:e.place});
+   return '<section class="planning"><strong>'+esc(e.title)+'</strong><p>'+esc(localMeetingTime(e))+' · Tunis · '+(e.end-e.start)/60000+' min</p><p>'+esc(e.place)+'</p>'+
+    (e.start-Date.now()<3600000?'<p>Less than an hour away. Set an immediate reminder instead.</p>':'')+
+    '<div class="buttons">'+btn("Download .ics","ics",e.id,"primary")+'<a target="_blank" rel="noopener noreferrer" href="https://calendar.google.com/calendar/render?'+esc(params.toString())+'">Add to Google Calendar ↗</a></div></section>';
+ }).join("")+(list.length?'<p>Open the file to import with a 1-hour alert. In Google Calendar, check the notification is set to 1 hour before saving. Skip manual import if already subscribed.</p>':'<p>No upcoming meetings. Open an assigned partner to schedule one.</p>')+
+ '<section class="planning"><h3>Automatic updates</h3><p>Subscribe once to your private BcX calendar. Updates can take hours, so use the file for short notice. Only your own meetings are included.</p>'+btn("Set up calendar","subscription")+'</section>');
+}
+async function subscription(rotate=false){
+ if(rotate&&!confirm("Disable the old link? You will need to subscribe again."))return;
+ const {key}=await remote(rotate?"renewCalendar":"calendar");
+ if(!$("dialog").open)return;
+ const link=location.origin+"/api/crm?calendar="+key;
+ modal("Subscribe to BcX Connect",'<p>Anyone with this private link can read your meeting titles, times and locations. Keep it private.</p><section class="planning"><label>Your subscription link<input readonly id="feedLink" value="'+esc(link)+'"></label><div class="buttons">'+btn("Copy link","copyFeed","","primary")+'<a href="'+esc(link.replace("https:","webcal:"))+'">Open calendar app ↗</a></div></section><p>In Google Calendar on a computer, go to Other calendars → + → From URL. Paste the link and select Add calendar. Leave public access off.</p><p>In this calendar’s settings, set event notifications to 1 hour before. Allow notifications on your device. Calendar apps control refresh times and may ignore embedded alerts.</p>'+btn("Replace private link","rotateFeed"));
+}
+function downloadMeeting(id){
+ const e=myMeetings().find(e=>e.id===id);
+ if(!e)throw Error("Meeting unavailable. Refresh the calendar.");
+ const a=document.createElement("a");
+ a.href=URL.createObjectURL(new Blob([CalendarKit.file([e])],{type:"text/calendar;charset=utf-8"}));
+ a.download="BcX-meeting.ics";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),15000);
+}
+function planningFields(){
+ return '<section class="planning wide" id="planning" hidden><strong>Schedule in Tunisia time (UTC+1)</strong><div class="fields">'+field("when","","datetime-local","Date and time",true)+field("duration","60",["15","30","45","60","90","120"],"Minutes",true)+field("place","","text","Location or video link")+'</div><p>1-hour calendar alert · Only your calendar. No invitations sent to partners.</p></section>';
+}
+function updatePlanning(){
+ const panel=$("planning");
+ if(!panel)return;
+ const active=$("form").elements.outcome.value==="Meeting booked";
+ panel.hidden=!active;
+ panel.querySelectorAll("input,select").forEach(el=>el.disabled=!active);
+ const submit=$("form").querySelector('[type="submit"]');
+ if(submit)submit.textContent=active?"Save & view calendar":submit.dataset.normal||"Log activity";
+}
+$("form").addEventListener("change",e=>{if(e.target.name==="outcome")updatePlanning()});
+
 
 function workspace(){
  if(window.BCX_LOCAL)return modal("Offline copy","Edits in this file stay on this device.");
  if(live){
-   if(state.role!=="Admin")return modal("Team workspace",`<p>Signed in as ${esc(member)} · ${esc(state.role==="Admin"?"LCVP IM · Admin":state.role)}</p>${btn("Sign out","logout")}`);
-   modal("Team workspace",`<p>Signed in as ${esc(member)}. Changes save automatically to Google Sheets.</p><p class="sub"><a href="${esc(state.sheet)}" target="_blank" rel="noopener">Open workbook ↗</a></p>${btn("Sign out","logout")}`);
+   if(state.role!=="Admin")return modal("Team workspace",`<p>Signed in as ${esc(member)} · ${esc(state.role==="Admin"?"LCVP IM · Admin":state.role)}</p>${btn("My calendar","calendar")} ${btn("Sign out","logout")}`);
+   modal("Team workspace",`<p>Signed in as ${esc(member)}. Changes save automatically to Google Sheets.</p><p class="sub"><a href="${esc(state.sheet)}" target="_blank" rel="noopener">Open workbook ↗</a></p>${btn("My calendar","calendar")} ${btn("Sign out","logout")}`);
    return;
  }
  }
@@ -591,6 +653,12 @@ document.addEventListener("click",async e=>{
  case "edit":edit(r);break;
  case "assign":edit(r,true);break;
  case "refresh":await refresh();render();break;
+ case "calendar":calendarPanel();break;
+ case "subscription":await subscription();break;
+ case "rotateFeed":await subscription(true);break;
+ case "copyFeed":$("feedLink").select();await navigator.clipboard.writeText($("feedLink").value);b.textContent="Copied";break;
+ case "ics":downloadMeeting(id);break;
+ case "schedule":outreach(r,"Meeting",true);break;
  case "workspace":workspace();break;
  case "logout":teamVP="";await remote("logout");member="";live=false;state=localState();$("dialog").close();switchView(0);break;
  case "goal":{

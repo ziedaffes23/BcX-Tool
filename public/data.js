@@ -48,12 +48,12 @@ async function commitToSheet(action,payload){
     const r=state.partners.find(x=>x.ID===payload.partnerId);
     if(r&&!state.activities.some(e=>e["Event ID"]===result.eventId)){
       const email=payload.type==="Email";
-      const item={"Event ID":result.eventId,"Partner ID":r.ID,Partner:r.Name,"Recorded at":new Date().toISOString(),"Responsible VP":r.Owner,Actor:member,actorId:result.actorId,Type:payload.type,Delivery:email?"Sent":"Recorded",Output:email?payload.subject+"\n\n"+payload.output:payload.output,Outcome:email?"Email sent":payload.outcome,"Next follow-up":payload.nextDate||"","Proof / documents":payload.proof||""};
+      const item={"Event ID":result.eventId,"Partner ID":r.ID,Partner:r.Name,"Recorded at":new Date().toISOString(),"Responsible VP":r.Owner,Actor:member,actorId:result.actorId,meeting:result.meeting,Type:payload.type,Delivery:email?"Sent":"Recorded",Output:result.meeting?result.description:email?payload.subject+"\n\n"+payload.output:payload.output,Outcome:email?"Email sent":payload.outcome,"Next follow-up":payload.nextDate||"","Proof / documents":payload.proof||""};
       const updated={...r,"Next follow-up":payload.nextDate||r["Next follow-up"],"Funnel Stage":!r["Funnel Stage"]||r["Funnel Stage"]==="LEAD"?"CONTACTED":r["Funnel Stage"]};
       state={...state,partners:state.partners.map(x=>x===r?updated:x),activities:[...state.activities,item]};
     }
   }
-  setTimeout(checkForTeamChanges,1500);
+  setTimeout(checkForTeamChanges,1500);return result;
 }
 async function saveRecord(kind,original,next){
   if(live){await commitToSheet("save",{kind,original,next});return;}
@@ -70,7 +70,7 @@ async function saveRecord(kind,original,next){
   localStorage.setItem(storageKey,JSON.stringify(fresh));state=fresh;
 }
 async function contact(action){
-  if(live){await commitToSheet("contact",action);return;}
+  if(live){return commitToSheet("contact",action);}
   if(!window.BCX_LOCAL)throw Error("Sign in to record outreach.");
   if(action.type==="Email")throw Error("Sign into the team workspace to send an email.");
   const next=localState(),r=next.partners.find(x=>x.ID===action.partnerId);

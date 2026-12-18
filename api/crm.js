@@ -108,7 +108,7 @@ function scopeData(store,user,snapshot){
    const tracked=actor?.partner===e["Partner ID"]&&actor?.owner===e["Responsible VP"]&&actor?.name;
    const mine=tracked&&team.people.some(p=>p.id===actor.id&&p.vp===actor.vp);
    if(junior(user)&&!ids.has(e["Partner ID"])&&!mine)return [];
-   return [{...e,Actor:tracked?actor.name:e.Actor||e["Responsible VP"],actorId:tracked?actor.id:"",actorRole:tracked?actor.role:"VP"}];
+   return [{...e,...(tracked&&actor.meeting?{meeting:actor.meeting}:{}),Actor:tracked?actor.name:e.Actor||e["Responsible VP"],actorId:tracked?actor.id:"",actorRole:tracked?actor.role:"VP"}];
  });
  return {partners,activities,targets:junior(user)?[]:snapshot.targets,member:user.name,role:user.role,team,
    ...(user.role==="Admin"?{sheet:"https://docs.google.com/spreadsheets/d/1z1mDq9hf3hDdhuCxKNcwryuEYOFcAc2SnnJNbIslRlw/edit#gid=0"}:{})};
@@ -174,8 +174,15 @@ async function operate(store,user,p,endpoint,config){
  check(["Email","Cold call","Virtual Meeting","Physical Meeting","Follow-up","Meeting"].includes(p.type));
  check(typeof p.output==="string"&&p.output.trim()&&p.output.length<30000,"Enter the message or call notes.",400);
  const id="bcx-"+signature(config,JSON.stringify([user.id,p.id,r.ID,p.type]));
- if(!store.db.actors[id]){
-   store.db.actors[id]={id:user.id,name:user.name,role:user.role,owner:r.Owner,vp:owner.id,partner:r.ID};
+  let meeting;
+  if(p.type!=="Email"&&p.outcome==="Meeting booked"){
+    try{meeting=CalendarKit.schedule(p.when,p.duration,p.place);}
+    catch(err){check(false,err.message,400);}
+    p.output="Scheduled "+p.when.replace("T"," ")+" (Tunis) · "+p.duration+" min"+(meeting.place?" · "+meeting.place:"")+"\n"+p.output;
+  }
+  check(!store.db.actors[id]||JSON.stringify(store.db.actors[id].meeting)===JSON.stringify(meeting),"Meeting changed. Reopen the partner before retrying.",409);
+  if(!store.db.actors[id]){
+   store.db.actors[id]={meeting,id:user.id,name:user.name,role:user.role,owner:r.Owner,vp:owner.id,partner:r.ID};
    await persist(store);
  }
  const request={action:"contact",partnerId:r.ID,owner:r.Owner,id,type:p.type};
@@ -185,7 +192,7 @@ async function operate(store,user,p,endpoint,config){
    else request.output=user.name+" · "+request.output;
  }
  const result=await workbook(endpoint,owner,request);
- return {...result,eventId:id,actorId:user.id,actor:user.name};
+ return {...result,...(meeting?{meeting,description:p.output}:{}),eventId:id,actorId:user.id,actor:user.name};
 }
 
 function clean(value,max){
@@ -272,9 +279,32 @@ function currentUser(req, config, users) {
   const expected=signature(config,index+"."+until+"."+(user.version||"1"));
   return timingSafeEqual(Buffer.from(mac),Buffer.from(expected)) ? user : null;
 }
+const CalendarKit=require("../public/calendar.js");
+function calendarKey(config,user,store){
+ return signature(config,JSON.stringify(["calendar-v1",user.id,user.email,user.version||"1",store.db.revisions?.[user.id]||""]));
+}
+async function feed(req,res,store,config,endpoint){
+ const key=req.query?.calendar;
+ const u=store.users.find(person=>!person.disabled&&calendarKey(config,person,store)===key);
+ check(u,"Calendar unavailable.",404);
+ const data=await operate(store,u,{action:"read"},endpoint,config);
+ const events=data.activities.filter(e=>e.actorId===u.id&&e.meeting&&e.meeting.end>Date.now()-30*86400000)
+  .map(e=>({...e.meeting,id:e["Event ID"],created:Date.parse(e["Recorded at"]),title:"BcX · "+e.Partner}));
+ res.setHeader("Content-Type","text/calendar; charset=utf-8");
+ res.setHeader("X-Robots-Tag","noindex");
+ return res.status(200).send(CalendarKit.file(events));
+}
+
+
 module.exports = async function handler(req,res) {
   res.setHeader("Cache-Control","private, no-store");
   const fail=(status,error)=>res.status(status).json({error});
+  if(req.method==="GET"&&typeof req.query?.calendar==="string"&&/^[a-f0-9]{64}$/.test(req.query.calendar)){
+    try{
+      const config=JSON.parse(process.env.BCX_TEAM_AUTH);
+      return await feed(req,res,await directory(config),config,process.env.BCX_SCRIPT_URL);
+    }catch(error){return fail(error.clientStatus||503,"Calendar unavailable.");}
+  }
   if(req.method!=="POST")return fail(405,"POST required.");
   if(!req.headers["content-type"]?.startsWith("application/json"))return fail(415,"JSON required.");
   if(req.headers.origin && req.headers.origin!=="https://"+req.headers.host)return fail(403,"Invalid origin.");
@@ -301,6 +331,14 @@ module.exports = async function handler(req,res) {
       if(!timingSafeEqual(hash,Buffer.from(auth.passwordHash,"hex"))||!user)return fail(401,"Check your email and password.");
     }
     if(!user)return fail(401,"Sign in to access the team workspace.");
+    if(["calendar","renewCalendar"].includes(payload.action)){
+      if(payload.action==="renewCalendar"){
+        store.db.revisions??={};
+        store.db.revisions[user.id]=randomUUID();
+        await persist(store);
+      }
+      return res.json({data:{key:calendarKey(config,user,store)}});
+    }
     const action=login?"read":payload.action;
     if(["resetVP","editMember","manageTask","createMember","removeUser","restoreUser","transfer","assignTask","updateTask"].includes(action)){
       await updateTeam(store,user,payload);
