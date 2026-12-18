@@ -8,7 +8,7 @@ function signature(config, value) {
 function cookie(res, value, seconds) {
   res.setHeader("Set-Cookie", cookieName+"="+value+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+seconds);
 }
-const {get,put}=require("@vercel/blob");
+const {get,put,head,BlobPreconditionFailedError}=require("@vercel/blob");
 const {randomUUID,randomBytes}=require("node:crypto");
 const file="team/directory-v1.json";
 const staff={
@@ -24,20 +24,34 @@ function check(ok,message="Access denied.",status=403){
 async function directory(config){
  const result=await get(file,{access:"private",useCache:false});
  const db=result?await new Response(result.stream).json():{members:[],blocked:[],tasks:[],versions:{}};
+ const original=JSON.stringify(db);
  db.assignments??=[];db.actors??={};db.vpAuth??={};
  const users=config.users.map((u,i)=>{
    const [name,role]=staff[u.email.split("@")[0]];
    const id="u"+i;
    return {...u,id,name,role,disabled:db.blocked.includes(id),version:db.versions[id]||"1"};
  }).concat(db.members);
- return {users,db,etag:result?.blob.etag};
+ return {users,db,original,etag:result?.blob.etag};
 }
-async function persist({db,etag}){
+async function persist({db,etag,original}){
+ const serialized=JSON.stringify(db);
+ const write=tag=>put(file,serialized,{access:"private",addRandomSuffix:false,contentType:"application/json",...(tag?{ifMatch:tag,allowOverwrite:true}:{allowOverwrite:false})});
+ const conflict=e=>e instanceof (BlobPreconditionFailedError||class {})||/Precondition|AlreadyExists/i.test(e.constructor.name);
  try{
-   await put(file,JSON.stringify(db),{access:"private",addRandomSuffix:false,contentType:"application/json",...(etag?{ifMatch:etag,allowOverwrite:true}:{allowOverwrite:false})});
+   // Compressed GETs can expose a weak ETag. Use the storage version for conditional writes.
+   if(typeof etag==="string"&&etag.startsWith("W/"))etag=etag.slice(2);
+   try{await write(etag);}
+   catch(err){
+     if(!etag||!conflict(err))throw err;
+     const metadata=await head(file);
+     const latest=await get(file,{access:"private",useCache:false});
+     if(!latest||!metadata.etag||original!==JSON.stringify(await new Response(latest.stream).json()))throw err;
+     await write(metadata.etag);
+   }
  }catch(error){
-   if(/Precondition|AlreadyExists/.test(error.name))check(false,"Another update arrived. Refresh and try again.",409);
-   throw error;
+   console.error("Team write",error.constructor.name);
+   if(conflict(error))check(false,"Another update arrived. Refresh and try again.",409);
+   check(false,"Team storage could not confirm this change. Refresh before retrying.",503);
  }
 }
 function junior(u){
@@ -72,7 +86,7 @@ function position(store,p,person){
 async function workbook(endpoint,vp,request){
  const result=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({...request,key:vp.key}),signal:AbortSignal.timeout(50000)});
  const body=await result.json();
- if(body.error)check(false,body.error,400);
+ if(body.error)check(false,/spreadsheet|workbook|sheet|google|tab missing/i.test(body.error)?"Data service unavailable. Please refresh.":body.error,400);
  return body.data;
 }
 function assignment(store,r){
@@ -96,7 +110,8 @@ function scopeData(store,user,snapshot){
    if(junior(user)&&!ids.has(e["Partner ID"])&&!mine)return [];
    return [{...e,Actor:tracked?actor.name:e.Actor||e["Responsible VP"],actorId:tracked?actor.id:"",actorRole:tracked?actor.role:"VP"}];
  });
- return {partners,activities,targets:junior(user)?[]:snapshot.targets,member:user.name,role:user.role,team};
+ return {partners,activities,targets:junior(user)?[]:snapshot.targets,member:user.name,role:user.role,team,
+   ...(user.role==="Admin"?{sheet:"https://docs.google.com/spreadsheets/d/1z1mDq9hf3hDdhuCxKNcwryuEYOFcAc2SnnJNbIslRlw/edit#gid=0"}:{})};
 }
 async function operate(store,user,p,endpoint,config){
  const juniorUser=junior(user);
@@ -127,7 +142,7 @@ async function operate(store,user,p,endpoint,config){
    store.db.assignments=store.db.assignments.filter(a=>a.partner!==r.ID);
    if(next)store.db.assignments.push({partner:r.ID,person:next.id,vp:vp.id,by:user.name,at:new Date().toISOString()});
    await persist(store);
-   return {saved:true};
+   return {saved:true,delegate:next?.id||"",delegateName:next?.name||""};
  }
  if(p.action==="save"){
    check(!juniorUser&&["partners","targets"].includes(p.kind));
@@ -152,7 +167,9 @@ async function operate(store,user,p,endpoint,config){
  check(p.action==="contact"&&owner.role==="VP");
  if(juniorUser)check(store.db.assignments.some(x=>x.person===user.id&&x.partner===p.partnerId&&x.vp===owner.id),"This partner is not assigned to you.");
  check(typeof p.id==="string"&&/^[\w-]{12,100}$/.test(p.id),"Invalid activity reference.",400);
- const r=await loadPartner(p.partnerId);
+ check(typeof p.partnerId==="string"&&p.partnerId.length>0);
+ // Apps Script verifies the current owner and recipient inside its write lock.
+ const r={ID:p.partnerId,Owner:owner.name};
  check(r.Owner===owner.name&&(!juniorUser||assignment(store,r)?.id===user.id),"Only the responsible VP or assigned person can record outreach.");
  check(["Email","Cold call","Virtual Meeting","Physical Meeting","Follow-up","Meeting"].includes(p.type));
  check(typeof p.output==="string"&&p.output.trim()&&p.output.length<30000,"Enter the message or call notes.",400);
@@ -167,7 +184,8 @@ async function operate(store,user,p,endpoint,config){
    if(p.type==="Email")request.output+="\n\nContact AIESEC · "+user.name+" | "+user.email;
    else request.output=user.name+" · "+request.output;
  }
- return workbook(endpoint,owner,request);
+ const result=await workbook(endpoint,owner,request);
+ return {...result,eventId:id,actorId:user.id,actor:user.name};
 }
 
 function clean(value,max){
@@ -286,7 +304,9 @@ module.exports = async function handler(req,res) {
     const action=login?"read":payload.action;
     if(["resetVP","editMember","manageTask","createMember","removeUser","restoreUser","transfer","assignTask","updateTask"].includes(action)){
       await updateTeam(store,user,payload);
-      return res.json({data:{saved:true}});
+      store.users=store.users.filter(p=>!junior(p)).concat(store.db.members);
+      for(const u of store.users)if(!junior(u))u.disabled=store.db.blocked.includes(u.id);
+      return res.json({data:{saved:true,team:teamView(store,user)}});
     }
     if(!["read","save","contact","delegate"].includes(action))return fail(400,"Unknown action.");
     const body={data:await operate(store,user,login?{action:"read"}:payload,endpoint,config)};
@@ -297,6 +317,7 @@ module.exports = async function handler(req,res) {
     return res.json(body);
   }catch(error){
     if(error.clientStatus)return fail(error.clientStatus,error.message);
-    return fail(502,"Workbook unavailable. Refresh before repeating an outreach action.");
+    console.error("CRM request",error.name,error.statusCode||"");
+    return fail(502,"Workspace unavailable. Refresh before repeating an outreach action.");
   }
 };

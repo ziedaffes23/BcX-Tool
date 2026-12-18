@@ -3,9 +3,12 @@ const path=require("node:path");
 const dir=path.resolve(__dirname,"..");
 const lib=require.resolve("@vercel/blob",{paths:[dir]});
 let value=null,version=0;
+class BlobPreconditionFailedError extends Error {}
+let conflictOnce=false;
 require.cache[lib]={exports:{
+ BlobPreconditionFailedError,head:async()=>({etag:version}),
  get:async()=>value?{stream:value,blob:{etag:version}}:null,
- put:async(_,v,opt)=>{assert.equal(opt.access,"private");assert.equal(opt.ifMatch,version||undefined);value=v;version++}
+ put:async(_,v,opt)=>{if(conflictOnce){conflictOnce=false;throw new BlobPreconditionFailedError()}assert.equal(opt.access,"private");assert.equal(opt.ifMatch,version||undefined);value=v;version++}
 }};
 const handler=require(dir+"/api/crm.js");
 const auth=p=>({salt:"salt",passwordHash:crypto.scryptSync(p,"salt",64).toString("hex")});
@@ -61,6 +64,7 @@ const login=(name,password="group",code)=>run("","login",{email:name+"@aiesec.ne
  await run(z,"editMember",profile);
  await run(m,"read",{},401);
  await login("member",profile.password);
+ conflictOnce=true;
  await run(z,"removeUser",{person});
  await run(m,"read",{},401);
  await run(z,"removeUser",{person:"u0"});

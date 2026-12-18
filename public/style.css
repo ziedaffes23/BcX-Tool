@@ -447,3 +447,157 @@ dd{overflow-wrap:anywhere;white-space:pre-wrap}
  #desk .head{margin:13px 0}
  .teamCard>.split{flex-wrap:wrap}
 }
+
+/* Partner Desk · IM */
+:root{--bg:#10121c;--panel:#222531;--field:#171a26;--muted:#babdce;--line:#353844;--hot:#b5fa32;--red:#afff16;--radius:26px;--gap:13px}
+body{font-family:"Segoe UI Variable","Segoe UI",Arial,sans-serif;background:radial-gradient(ellipse 95% 700px at 40% -100px,#324159,#181c29 62%,#10121b);background-attachment:fixed;min-height:100vh}
+h1{font-weight:450;font-size:clamp(32px,3.3vw,52px);letter-spacing:-.055em}
+h2,h3,strong,b{font-weight:550}
+h2{letter-spacing:-.5px}
+button,input,textarea,select,.chip,.count,.statusTag{border-radius:22px}
+button{background:#2d303d;border-color:#414451;font-weight:500}
+button:hover{background:#414553}
+.primary,#submitLogin,.segmented .chosen,.spotBottom [data-action="Email"]{background:#afff16;color:#151922;border:0;box-shadow:none}
+.primary:hover,#submitLogin:hover,.segmented .chosen:hover{background:#ceff70;color:#10121a}
+#desk aside{background:linear-gradient(#1c2231f5,#1c2231b8);border:0;padding-block:15px}
+#desk nav{padding:5px;background:#f9fafc;color:#131522;border-radius:40px;gap:1px;scrollbar-width:none}
+#desk nav button{border:none;color:#222632;font-size:12px;font-weight:550;padding:11px 13px}
+#desk nav button:hover{background:#e7e9f1}
+#desk nav button.active{background:var(--red);color:#161a24;font-weight:650}
+#desk nav button.active svg{color:#11151f}
+#desk nav svg{width:15px;height:15px}
+#desk .brand small{font-size:10px}
+#desk #connection .avatar,.assigned b{background:#f7f8fa;color:#262937}
+#desk main{max-width:1640px;padding-inline:clamp(18px,4vw,74px)}
+#desk header{height:42px;border:0}
+#syncStatus:empty,.crumbTrail{display:none}
+#desk header .buttons{width:100%;justify-content:end;flex-direction:row-reverse}
+.find{background:#22263499;border:1px solid #ffffff18;padding:5px 13px;margin:0;gap:18px}
+#desk .head{margin:5px 0 23px}
+.head p{color:#c2c5d3}
+#desk .head button{padding:11px 17px}
+.surface,.panel,.scoreboard,.metricstrip,.overviewStats button,.summaryPanel{background:linear-gradient(130deg,#282c39,#20222f);border:1px solid #ffffff0c;box-shadow:inset 0 1px 0 #ffffff06,0 10px 30px #08091015}
+.surface{padding:22px 25px}
+.roster,.panel{padding:0}
+.overviewStats button:first-child{border-color:#acff20;background:linear-gradient(140deg,#c7ff61,#a6f713);color:#202222}
+.overviewStats button:first-child :is(b,i,svg){color:#141922}
+.overviewStats b,.periodtotal strong,.figures b{font-weight:450}
+.overviewStats button{padding:20px 23px}
+.swatch{top:20px;left:22px}
+.meter i,.column i{background:linear-gradient(115deg,#b9ff37,#9de91d)}
+.meter{background:#434651;border-radius:20px}
+.gridline{border-color:#3c404d}
+.overview .column i{background:var(--red);border-color:#161821}
+.scorebody{background:radial-gradient(ellipse at 50% 85%,#b8ff1814,transparent 73%)}
+.guide{padding:8px 0;background:none;border:0;color:var(--muted);margin-bottom:12px}
+.segmented{border-radius:30px;background:#151724;padding:4px}
+.segmented button{border-radius:23px;padding:7px 13px}
+input,textarea,select,.toolbar select,.searchbox input{background:#252834;border-color:#ffffff0d}
+textarea{border-radius:16px}
+.snapshot{display:grid;grid-template-columns:1.3fr 1fr;gap:var(--gap);margin-bottom:20px}
+.summaryPanel{border-radius:var(--radius);display:grid;grid-template-columns:repeat(3,1fr);gap:18px;padding:22px 26px;align-items:center}
+.summaryPanel strong{display:block;font-weight:450;font-size:34px;letter-spacing:-1px}
+.summaryPanel .meter{height:7px;margin:14px 0 10px}
+.snapshot .metricstrip{display:flex;padding:12px 13px 0;align-items:flex-end;gap:6px;margin:0}
+.snapshot .metricstrip button{border:0;flex:1;display:flex;flex-direction:column-reverse;justify-content:space-between;align-items:start;gap:8px;padding:13px 12px 15px;border-radius:19px 19px 0 0;background:#313441;color:#ebecf6;min-height:114px}
+.snapshot .metricstrip button:hover{background:#404457}
+.snapshot .metricstrip b{margin:0;font-size:26px;font-weight:450}
+.snapshot .metricstrip button.selectedMetric{min-height:143px;background:var(--red);box-shadow:none;color:#181d21}
+.snapshot .metricstrip button.selectedMetric :is(svg,b){color:inherit}
+.snapshot .metricstrip span{font-size:12px}
+.snapshot .metricstrip button svg{display:none}
+.panel:has(.spot),.panel:has(.board),.panel:has(.agenda){background:none;border:none;box-shadow:none;overflow:visible}
+.panel:has(.spot)>.spread,.panel:has(.board)>.spread,.panel:has(.agenda)>.spread{padding:0 0 12px}
+.panel:has(.spot) .toolbar,.panel:has(.board) .toolbar,.panel:has(.agenda) .toolbar{padding:0 0 15px}
+.spot,.agenda,.roster,.accounts,.leads{background:#f9fafc;color:#171925;border-color:transparent}
+.spot{border-radius:29px;display:grid;grid-template-columns:minmax(255px,31%) minmax(0,1fr);padding:12px;gap:13px}
+.spotList{display:flex;flex-direction:column;gap:4px;max-height:380px;overflow:auto;scrollbar-color:#bbbfc9 transparent;scrollbar-width:thin}
+.spotList button{display:flex;align-items:center;justify-content:start;flex:none;width:100%;text-align:left;background:none;border:none;color:#171924;padding:11px 12px;gap:12px;border-radius:25px;overflow-wrap:anywhere}
+.spotList button:hover{background:#e7e9ee}
+.spotList button svg{margin-left:auto}
+.spotList small,.spotInfo small{display:block;font-size:12px;color:#62677a;margin:3px 0 0}
+.spotList .picked,.spotList .picked:hover{background:#1b1d2a;color:white}
+.spotList .picked small,.spotInfo small{color:#babecd}
+.spotList .avatar{font-style:normal;width:32px;height:32px;background:#e1e5ee;color:#222638}
+.spotInfo{background:linear-gradient(130deg,#262937,#181a27);border-radius:23px;color:white;padding:23px;display:flex;gap:20px;flex-direction:column;overflow-wrap:anywhere}
+.spotInfo h2{font-size:27px;letter-spacing:-.9px;margin-top:3px}
+.spotInfo .split{flex-wrap:wrap}
+.tiles{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:9px}
+.tiles>div{background:#ffffff0b;padding:13px 15px 18px;border:1px solid #ffffff08;border-radius:17px}
+.tiles small,.spotInfo strong{display:block;margin-bottom:5px}
+.spotBottom{display:flex;gap:9px;align-items:center;justify-content:space-between;background:#ffffff0c;border-radius:40px;padding:7px;margin-top:auto;flex-wrap:wrap}
+.spotBottom button{padding:11px 17px}
+.spotBottom .tile-actions{margin-left:auto}
+.leads small,.roster small,.accounts small,.agenda small,.roster th{color:#555b6d}
+.leads .leader,.accounts .account,.roster td,.agenda .appointment{border-color:#e5e7ef}
+.leads .meter{background:#d8dce2}
+.leads .meter i{background:#81bf12}
+.leads button,.accounts button,.roster button,.agenda button{background:#1f2230;border-color:transparent;color:#fff}
+.leads button:hover,.accounts button:hover,.roster button:hover,.agenda button:hover{background:#393e4f}
+.leads .quiet,.leads .miniGoal,.agenda .name{background:transparent;color:#252939}
+.leads .quiet:hover,.leads .miniGoal:hover,.agenda .name:hover{background:#ebedf3}
+.leads .miniGoal{border-radius:8px}
+.accounts button.textAction,.roster .late{color:#a80e2c;background:#ffe3e6}
+.roster th{background:#eef0f6;border-color:#e5e6ec}
+.roster tr:hover{background:#f0f2f7}
+.agenda{border-radius:24px;overflow:hidden}
+.agenda h3{color:#33374a;background:#e6e9f1}
+.agenda h3.danger{color:#b62231}
+.board{padding:0 0 16px}
+.lane{border-radius:20px;background:#242735}
+.lane button{background:#313543;border-radius:15px}
+.lane button:hover{background:#3a4053}
+.lane h3{color:#f7f7f7}
+.lane .slot{border-color:#464955;color:#b4b7c5}
+.delegate{border:1px solid #a6cb3f44;border-radius:22px;background:#b4ff2112;color:#d2ff74}
+.delegate:hover{background:#b4ff2122}
+.avatar:not(.shade1,.shade2),.tone0{color:#33395d;background:#dbe0ff}
+dialog{background:#202431;border-radius:26px}
+#form .fields input,#form select,#form textarea{border-color:#424658}
+#form[aria-busy=true]:before{content:"";height:3px;background:linear-gradient(90deg,transparent,var(--red),transparent);position:absolute;top:0;left:0;right:0;background-size:50% 100%;animation:sending 1s linear infinite}
+@keyframes sending{to{background-position:100% 0}}
+#login{background:radial-gradient(ellipse at top,#273048,#11131d 70%)}
+.poster{background:#0b0b0b}
+.posterTitle{font-size:clamp(45px,5vw,92px);top:17%}
+.posterTitle br{display:none}
+.posterTitle span{color:#ff4532}
+.posterTitle{word-spacing:.03em}
+.imHero{position:absolute;top:27%;width:93%;height:67%;object-fit:contain;left:3.5%}
+#signin input{background:#252936;border-color:#414657}
+#submitLogin{border-radius:35px}
+footer{display:flex;align-items:center;justify-content:center;gap:12px;font-size:12px;color:#bdc1cd;margin-top:32px}
+footer img{width:68px;height:54px;object-fit:cover;border-radius:10px}
+@media(max-width:1380px){#desk nav button{padding:10px 9px}}
+@media(max-width:1020px){.summaryPanel{padding:17px;gap:9px}.snapshot .metricstrip button{padding:11px 7px}.tiles{grid-template-columns:1fr 1fr}.tiles>div:nth-child(2){grid-column:1/-1;grid-row:2}}
+@media(max-width:840px){
+ #desk nav{border-radius:23px}#desk nav button{font-size:11px;padding:7px 3px}
+ #desk nav:has(button:nth-child(5)){grid-template-columns:repeat(4,1fr)}
+ .posterTitle{top:auto;bottom:14%;font-size:clamp(27px,6vw,50px)}.posterTitle br{display:block}
+ .imHero{height:100%;width:55%;top:0;right:0;left:auto}
+ .snapshot,.spot{grid-template-columns:1fr}
+ .snapshot .metricstrip{padding:0;gap:0;align-items:stretch}
+ .snapshot .metricstrip button,.snapshot .metricstrip button.selectedMetric{min-height:0;border-radius:19px;padding:11px}
+ .snapshot .metricstrip b{font-size:21px}
+ .spotList{flex-direction:row;max-height:none;overflow:auto}
+ .spotList button{width:auto;max-width:75%}
+ .spotInfo{padding:17px;gap:13px}
+ .spotInfo h2{font-size:21px}
+ .summaryPanel strong{font-size:26px}
+ .summaryPanel small{font-size:11px;overflow-wrap:anywhere}
+ .summaryPanel .meter{margin:5px 0}
+}
+@media(max-width:640px){
+ #desk main{padding-inline:12px}
+ #desk nav button{flex-direction:column;font-size:10px;gap:3px}
+ #desk nav{flex-wrap:wrap;justify-content:center}
+ #desk nav:not(:has(button:nth-child(7))){display:flex}
+ #desk nav:not(:has(button:nth-child(7))) button{flex:1}
+ #desk .head button{padding:10px 12px}
+ .spotBottom{border-radius:16px}.spotBottom button{padding:8px}
+ .tiles>div{padding:10px;font-size:12px}
+ .snapshot .metricstrip span{font-size:11px}
+ .snapshot .metricstrip button,.snapshot .metricstrip button.selectedMetric{padding:10px 7px}
+ .spotInfo .split>div{max-width:100%}
+ .spotInfo .buttons,.spotBottom .tile-actions{flex-wrap:wrap}
+ .guide{font-size:12px}
+}

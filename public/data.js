@@ -1,7 +1,6 @@
 const HEADERS=["ID","Name","Department","Owner","Funnel Stage","Priority","Status","Next follow-up","Email","Phone","City","Type","Field","Notes","Pain Points","Proposed Solution","Location","AIESEC History","Products/Services","Goals/Motivations","Rejection Reason","Org ID","LC Name"];
 const PEOPLE=["Adem Bahri","Abderrahmen Bouderbala","Fatma Guermazi"];
 const baseTargets=[["iGT",PEOPLE[0]],["BD&EwA",PEOPLE[1]],["iGV",PEOPLE[2]]].map(([Department,owner])=>({Department,"Department owner":owner,"Signed target":""}));
-const workbook="https://docs.google.com/spreadsheets/d/"+BCX_CONFIG.sheetId+"/edit#gid=0";
 const storageKey="bcx-offline-fresh-v3";
 let live=false,member="";
 function localState(){
@@ -14,7 +13,7 @@ async function remote(action,data={}){
   const request={action,...data};
   if(window.BCX_BOUND)return new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(no).crmRequest(request));
   const response=await fetch("/api/crm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(request)});
-  if(!response.headers.get("Content-Type")?.includes("json"))throw Error("The Google Sheets connection has not been activated for this deployment.");
+  if(!response.headers.get("Content-Type")?.includes("json"))throw Error("The workspace is unavailable. Try again shortly.");
   const result=await response.json();
   if(!response.ok||result.error){
     const error=Error(result.error||"Workspace unavailable.");
@@ -35,9 +34,26 @@ async function signIn(email,password){
 }
 async function commitToSheet(action,payload){
   const result=await remote(action,payload);
-  if(result?.saved!==true)throw Error("Google Sheets did not confirm the update. Refresh before retrying.");
-  try{await refresh();}
-  catch{throw Error("Saved to Google Sheets. Close this form and refresh to reload the team list.");}
+  if(result?.saved!==true)throw Error("Update not confirmed. Refresh before retrying.");
+  // Reflect only confirmed writes. Reconcile in the background, outside the form.
+  if(action==="save"){
+    const {kind,next,original}=payload;
+    const key=kind==="partners"?"ID":"Department";
+    const row={...next};
+    if(original?.Owner!==next.Owner){delete row.delegate;delete row.delegateName;}
+    const records=state[kind].slice(),index=records.findIndex(x=>x[key]===next[key]);
+    if(index<0)records.push(row);else records[index]=row;
+    state={...state,[kind]:records};
+  }else{
+    const r=state.partners.find(x=>x.ID===payload.partnerId);
+    if(r&&!state.activities.some(e=>e["Event ID"]===result.eventId)){
+      const email=payload.type==="Email";
+      const item={"Event ID":result.eventId,"Partner ID":r.ID,Partner:r.Name,"Recorded at":new Date().toISOString(),"Responsible VP":r.Owner,Actor:member,actorId:result.actorId,Type:payload.type,Delivery:email?"Sent":"Recorded",Output:email?payload.subject+"\n\n"+payload.output:payload.output,Outcome:email?"Email sent":payload.outcome,"Next follow-up":payload.nextDate||"","Proof / documents":payload.proof||""};
+      const updated={...r,"Next follow-up":payload.nextDate||r["Next follow-up"],"Funnel Stage":!r["Funnel Stage"]||r["Funnel Stage"]==="LEAD"?"CONTACTED":r["Funnel Stage"]};
+      state={...state,partners:state.partners.map(x=>x===r?updated:x),activities:[...state.activities,item]};
+    }
+  }
+  setTimeout(checkForTeamChanges,1500);
 }
 async function saveRecord(kind,original,next){
   if(live){await commitToSheet("save",{kind,original,next});return;}

@@ -3,9 +3,12 @@ const path=require("node:path");
 const dir=path.resolve(__dirname,"..");
 const lib=require.resolve("@vercel/blob",{paths:[dir]});
 let value=null,version=0;
+class BlobPreconditionFailedError extends Error {}
+let conflictOnce=false;
 require.cache[lib]={exports:{
+ BlobPreconditionFailedError,head:async()=>({etag:version}),
  get:async()=>value?{stream:value,blob:{etag:version}}:null,
- put:async(_,v,opt)=>{assert.equal(opt.access,"private");assert.equal(opt.ifMatch,version||undefined);value=v;version++}
+ put:async(_,v,opt)=>{if(conflictOnce){conflictOnce=false;throw new BlobPreconditionFailedError()}assert.equal(opt.access,"private");assert.equal(opt.ifMatch,version||undefined);value=v;version++}
 }};
 const handler=require(dir+"/api/crm.js");
 const auth=p=>({salt:"salt",passwordHash:crypto.scryptSync(p,"salt",64).toString("hex")});
@@ -46,6 +49,8 @@ global.fetch=async(endpoint,options)=>{
  };
  const tl=await add("lead","Team leader"),m=await add("junior","Member",tl.id),peer=await add("other","Member"),external=await add("external","Member","","u1");
  await run(z,"removeUser",{person:tl.id},409);
+ assert((await run(z,"read")).sheet);
+ for(const c of [m.session,tl.session,v])assert(!("sheet" in await run(c,"read")));
  const grant=(actor,person,previous="",code=200)=>run(actor,"delegate",{person,previous,partnerId:"A"},code);
  await grant(other,external.id,"",403);
  await grant(v,external.id,"",403);

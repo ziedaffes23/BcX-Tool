@@ -78,8 +78,9 @@ function delegatePartner(r){
  const text=`<p class="guide"><b>${esc(r.Owner)}</b> stays responsible for this partner. The selected teammate can call and email them. Reassigning removes the previous teammate’s access to this partner.</p>`;
  if(!choices.length&&!r.delegate)return modal("Assign teammate",text+"<p>No teammates available. Zied can add them in Users.</p>");
  modal("Assign · "+r.Name,text+`<label>Outreach owner<select name="person" ${isLead?"required":""}>${isLead?"":'<option value="">VP only</option>'}${options}</select></label>`,async values=>{
-   await remote("delegate",{partnerId:r.ID,person:values.person,previous:r.delegate||""});
-   await refresh();
+   const result=await remote("delegate",{partnerId:r.ID,person:values.person,previous:r.delegate||""});
+   state={...state,partners:state.partners.map(x=>x.ID===r.ID?{...x,delegate:result.delegate,delegateName:result.delegateName}:x)};
+   setTimeout(checkForTeamChanges,1500);
  },"Save assignment");
 }
 function memberReport(id){
@@ -134,6 +135,31 @@ function emptyView(){
  const hint=fieldTeam()&&!filtered?"Ask your VP or team leader to assign a partner. Contacted partners appear in the sales funnel.":state.role==="Admin"&&!filtered?["New targets will appear here for review and assignment.","Partner outreach will appear here once a VP makes contact.","No follow-ups are scheduled for the team."][view]:filtered?"Try another name or clear the filters.":["Add a partner and choose the VP responsible for the first contact.","Log a cold call or send an email from the target list to start a conversation.","Select a partner and set a next follow-up date to schedule outreach."][view];
  return `<div class="emptybox">${icon(views[view])}<h3>${title}</h3><p>${hint}</p>${filtered?btn("Clear filters","view",view):fieldTeam()?btn("Refresh","refresh"):view===0?(state.role==="Admin"?btn("Review teams","view",7):btn("Add your first target","add")):btn("Open target list","view",0)}</div>`;
 }
+let focused="",mode="focus";
+function spotlight(rows){
+ const r=rows.find(r=>r.ID===focused)||rows[0];
+ if(!r)return "";
+ const log=events(r);
+ const canEdit=!fieldTeam()&&(state.role!=="VP"||!r.Owner||r.Owner===member);
+ const list=rows.map(x=>`<button class="${x.ID===r.ID?"picked":""}" data-action="pick" data-id="${esc(x.ID)}"><i class="avatar">${initials(x.Name)}</i><span>${esc(x.Name)}<small>${esc(x.delegateName||x.Owner||"Unassigned")}</small></span>${icon("detail")}</button>`).join("");
+ return `<div class="spot"><div class="spotList">${list}</div><div class="spotInfo">
+ <div class="split"><div><small>${esc(r.Department||"No department")} · ${esc(r.City||"No city")}</small><h2>${esc(r.Name)}</h2></div>${btn("Details","detail",r.ID)}</div>
+ <div class="tiles">${[["Phone",r.Phone],["Email",r.Email],["Next follow-up",r["Next follow-up"]]].map(([k,v])=>`<div><small>${k}</small>${esc(v||"—")}</div>`).join("")}</div>
+ <div class="split"><div><small>Responsible VP</small><strong>${esc(r.Owner||"Unassigned")}</strong></div><div>${canEdit?btn(r.Owner?"Change VP":"Assign VP","assign",r.ID):""} ${assignmentControl(r)}</div></div>
+ ${log.length?`<p class="lastNote">${esc(log[0].Actor||log[0]["Responsible VP"])} · ${esc(log[0].Type)} · ${esc(date(log[0]["Recorded at"]))}<br>${esc(log[0].Output?.slice(0,150))}</p>`:""}
+ <div class="spotBottom">${canEdit?btn("Edit partner","edit",r.ID):""}${actionButtons(r,false)}${!ownWork(r)?btn("View history","detail",r.ID,"primary"):""}</div>
+ </div></div>`;
+}
+function summaryPanel(rows){
+ const groups=fieldTeam()?["Targets","In funnel","Signed"]:baseTargets.map(x=>x.Department);
+ const amounts=fieldTeam()?[rows.filter(r=>!funnel(r)).length,rows.filter(r=>funnel(r)&&!won(r)&&r["Funnel Stage"]!=="LOST").length,rows.filter(won).length]:groups.map(key=>rows.filter(r=>r.Department===key).length);
+ const count=rows.length;
+ return `<section class="summaryPanel">${groups.map((g,i)=>{
+ const row=state.targets.find(x=>x.Department===g);
+ return `<div><small>${esc(g)}</small><strong>${amounts[i]}</strong><div class="meter"><i style="width:${count?100*amounts[i]/count:0}%"></i></div><small>${esc(row?.["Department owner"]||(!fieldTeam()?baseTargets[i]?.["Department owner"]:"partners"))}</small></div>`;
+ }).join("")}</section>`;
+}
+
 function directory(){
  let rows=state.partners.filter(r=>r.ID&&(view===0?!funnel(r):view===1?funnel(r):due(r)));
  if(view===2&&overdueOnly)rows=rows.filter(isOverdue);
@@ -141,9 +167,9 @@ function directory(){
  if(view===1)rows.sort((a,b)=>(events(b)[0]?.["Recorded at"]||"").localeCompare(events(a)[0]?.["Recorded at"]||""));
  rows=rows.filter(r=>(!owner||(r.Owner||"Unassigned")===owner)&&(!dept||r.Department===dept)&&(!stage||(funnel(r)&&(!r["Funnel Stage"]||r["Funnel Stage"]==="LEAD")?"CONTACTED":r["Funnel Stage"])===stage)&&[r.Name,r.Email,r.Phone,r.City,r.Field,r.Owner,r.delegateName].join(" ").toLowerCase().includes(query.toLowerCase()));
  page=Math.min(page,Math.max(0,Math.ceil(rows.length/15)-1));
- return `<div class="panel"><div class="row spread"><h2>${overdueOnly?"Overdue follow-ups":["Ready for outreach","Contacted partners","Next actions"][view]} <span class="count">${rows.length}</span></h2><div class="buttons">${view===1?`<div class="segmented">${["board","list"].map(x=>btn(x==="board"?"Board":"List","layout",x,x===layout?"chosen":"")).join("")}</div>`:""}${btn("Refresh","refresh")}</div></div>
+ return `<div class="panel"><div class="row spread"><h2>${overdueOnly?"Overdue follow-ups":["Ready for outreach","Contacted partners","Next actions"][view]} <span class="count">${rows.length}</span></h2><div class="buttons">${view===0?`<div class="segmented">${btn("Focus","mode","focus",mode==="focus"?"chosen":"")}${btn("List","mode","list",mode==="list"?"chosen":"")}</div>`:""}${view===1?`<div class="segmented">${["board","list"].map(x=>btn(x==="board"?"Board":"List","layout",x,x===layout?"chosen":"")).join("")}</div>`:""}${btn("Refresh","refresh")}</div></div>
  <div class="toolbar">${overdueOnly?btn("Show all dates","view",2):""}<div class="searchbox">${icon("search")}<input id="query" aria-label="Search partners" value="${esc(query)}" placeholder="Search names, phone, email, city…"></div>${fieldTeam()?"":filters("All VPs","owner",["Unassigned",...PEOPLE],owner)}${filters("Departments","dept",baseTargets.map(t=>t.Department),dept)}${view===1?filters("Stages","stage",Object.keys(stages).slice(1),stage):""}</div>
- ${view===1&&layout==="board"&&rows.length?board(rows):view===2?agenda(rows.slice(page*15,page*15+15)):`<div class="scroll"><table><thead><tr><th>Partner</th><th>Contact</th><th>Assigned VP / teammate</th>${view?"<th>Latest activity</th><th>Next date</th>":"<th>Dept.</th>"}<th>Outreach</th></tr></thead><tbody>${rows.slice(page*15,page*15+15).map(row).join("")}</tbody></table></div>`}
+ ${view===0&&mode==="focus"&&rows.length?spotlight(rows.slice(page*15,page*15+15)):view===1&&layout==="board"&&rows.length?board(rows):view===2?agenda(rows.slice(page*15,page*15+15)):`<div class="scroll"><table><thead><tr><th>Partner</th><th>Contact</th><th>Assigned VP / teammate</th>${view?"<th>Latest activity</th><th>Next date</th>":"<th>Dept.</th>"}<th>Outreach</th></tr></thead><tbody>${rows.slice(page*15,page*15+15).map(row).join("")}</tbody></table></div>`}
  ${rows.length?"":emptyView()}
  <div class="bottom" style="display:${rows.length>15&&!(view===1&&layout==="board")?"flex":"none"}"><span>Page ${page+1} of ${Math.max(1,Math.ceil(rows.length/15))}</span><div>${page?btn("Previous","prev"):""} ${rows.length>(page+1)*15?btn("Next","next"):""}</div></div></div>`;
 }
@@ -265,12 +291,15 @@ function teamDialog(action,id){
  const vpPicker=`<label class="wide">Responsible VP<select name="vp" required><option value="">Select VP</option>${people.filter(x=>x.role==="VP"&&!x.disabled).map(x=>`<option value="${x.id}" ${x.id===(person?.vp||teamVP)?"selected":""}>${esc(x.name)}</option>`).join("")}</select></label>`;
  const form=content=>`<div class="fields">${content}</div>`;
  const save=async (kind,fields)=>{
-   await remote(kind,fields);
-   $("dialog").close();
-   if(kind==="removeUser"||kind==="transfer"||kind==="createMember")teamVP="";
-   $("notice").textContent="Saved. Refreshing team…";
-   try{await refresh();render();$("notice").textContent="Team updated.";}
-   catch{$("notice").textContent="Saved. Refresh to see the latest changes.";}
+   const result=await remote(kind,fields);
+   if(!result.saved)throw Error("Save not confirmed.");
+   if(["removeUser","transfer","createMember","editMember"].includes(kind))teamVP="";
+   state={...state,team:result.team,partners:state.partners.map(r=>{
+     const person=result.team.people.find(x=>x.id===r.delegate);
+     if(!r.delegate||state.role!=="Admin")return r;
+     const vp=result.team.people.find(x=>x.id===person?.vp);
+     return person&&vp?.name===r.Owner&&!vp.disabled?{...r,delegateName:person.name}:{...r,delegate:"",delegateName:""};
+   })};
  };
  if(action==="resetVP")return modal("Reset password · "+person.name,'<p class="guide">This immediately signs the VP out on all devices. Share the new password privately.</p><label>New password<input name="password" type="password" required autocomplete="new-password" minlength="12" maxlength="128" placeholder="At least 12 characters"></label><label>Confirm password<input name="confirm" type="password" required autocomplete="new-password"></label>',v=>{
    if(v.password!==v.confirm)throw Error("Passwords must match.");
@@ -287,19 +316,12 @@ function teamDialog(action,id){
  modal(label,`<p>${esc(person.name)} · ${esc(person.email)}</p><p>${!remove?"Enable this account again?":permanent?"This permanently deletes this member’s login, tasks and updates.":"This signs them out and blocks access. Existing partner records remain intact."}</p>`,()=>save(action,{person:id}),label);
 }
 
-function sculpture(){
- const paths=Array.from({length:108},(_,i)=>{
-  const a=i*Math.PI/108;
-  const y=174*Math.cos(a*2);
-  return `<ellipse cx="0" cy="${y}" rx="${242-72*Math.sin(a*2)}" ry="${98+42*Math.cos(4*a)}" transform="rotate(${i*1.667})" stroke="hsl(${353+i*.09} 100% ${48+23*Math.cos(a*5)}%)" stroke-opacity="${.65+.32*Math.cos(a*2)}"/>`;
- }).join("");
- return `<svg class="sculpture" aria-hidden="true" viewBox="-355 -355 710 710"><g fill="none" stroke-width="1.5">${paths}</g></svg>`;
-}
+function sculpture(){return "";}
 function gauge(signed,goal){
  const ratio=goal?Math.min(1,signed/goal):0;
  const ticks=Array.from({length:62},(_,i)=>{
  const a=i*260/61-130;
- return `<path d="M0 -85v${i%5?13:18}" stroke="${i<ratio*62?"#ff383e":"#393b41"}" stroke-width="4" transform="rotate(${a})"/>`;
+ return `<path d="M0 -85v${i%5?13:18}" stroke="${i<ratio*62?"#b5ff26":"#393b41"}" stroke-width="4" transform="rotate(${a})"/>`;
  }).join("");
  return `<div class="gauge"><svg viewBox="-100 -96 200 162" aria-hidden="true">${ticks}</svg><div><b>${signed}</b><span>${goal===null?"Signed":"of "+goal+" signed"}</span></div></div>`;
 }
@@ -311,9 +333,9 @@ function lineGraph(values,peak){
    route+=` C${mid},${v} ${mid},${y} ${x},${y}`;
  }
  return `<svg class="curve" viewBox="0 0 1000 180" preserveAspectRatio="none" aria-hidden="true">
- <defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="#ff2c2c" stop-opacity=".45"/><stop offset="1" stop-color="#ff2c2c" stop-opacity=".01"/></linearGradient></defs>
+ <defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="#b2ff19" stop-opacity=".45"/><stop offset="1" stop-color="#b2ff19" stop-opacity=".01"/></linearGradient></defs>
  <path fill="url(#fill)" d="${route} V180 H${500/values.length} Z"/>
- <path fill="none" d="${route}" stroke="#ff4149" stroke-width="3" vector-effect="non-scaling-stroke" pathLength="1"/></svg>`;
+ <path fill="none" d="${route}" stroke="#b2ff19" stroke-width="3" vector-effect="non-scaling-stroke" pathLength="1"/></svg>`;
 }
 function board(rows){
  const columns=Object.keys(stages).slice(1).filter(key=>!stage||stage===key);
@@ -404,12 +426,12 @@ function render(){
    $("notice").textContent="";
    return;
  }
- $("syncStatus").textContent=live?"Google Sheets connected":"Device only";
+
  const tabs=fieldTeam()?[0,1,2,3,5]:state.role==="Admin"?[7,4,0,1,2,3,5,6]:state.role==="VP"?[0,1,2,3,4,5]:[0,1,2,3,4];
  if(!tabs.includes(view)){view=tabs[0];$("crumb").textContent=views[view];}
  document.querySelector("nav").innerHTML=tabs.map(i=>(i===0?'<small>Pipeline</small>':i===5&&tabs.length>1?'<small>Team</small>':"")+btn(fieldTeam()&&i===0?"My targets":state.role==="Member"&&i===5?"My tasks":views[i],"view",i,view===i?"active":"")).join("");
  $("content").dataset.view=view;
- $("syncStatus").textContent=[5,6].includes(view)?"Private team workspace":live?"Google Sheets connected":"Device only";
+ $("syncStatus").textContent=live?state.role==="Admin"?"Google Sheets connected":"": "Device only";
  if(view===7){$("content").innerHTML=overview();return;}
  if(view>=5){
    const title=view===6?"Users":state.role==="Member"?"My tasks":state.role==="Team leader"?"My team":"Members";
@@ -422,7 +444,7 @@ function render(){
  const strip=tabData.map(([name,count],i)=>`<button data-action="metric" data-id="${i}" class="${i===(view===1&&stage==="CONTRACT_SIGNED"?3:view===3?-1:view)?"selectedMetric":""}">${icon(i===1?"Sales funnel":name)}<span>${name}</span><b>${count}</b></button>`).join("");
  $("content").innerHTML=`<div class="head"><div><h1>${headings[view]}</h1><p>${esc(label)}</p></div>${fieldTeam()?"":state.role==="Admin"?view===4?btn("Edit goals","goals","","primary"):view===0?btn("Unassigned","unassigned"):view===2?btn("Overdue","late"):view===1?btn("Open deals","openDeals"):"":btn("Add target","add","","primary")}</div>
  ${view===0&&live&&state.role!=="LCP"?'<p class="guide">'+(fieldTeam()?(state.role==="Team leader"?"Assign a teammate or open a partner to record your own outreach.":"Choose Cold call to log an outcome or Email to send a message.")+" After the first contact, open Sales funnel to follow up.":"Choose a responsible VP first. Use Assign teammate to hand outreach to a team leader or member.")+'</p>':""}
- ${view===4?performance():`<div class="metricstrip">${strip}</div>`+(view<3?directory():'<div class="panel"><div class="row spread"><h2>Outreach history</h2>'+btn("Refresh","refresh")+'</div>'+timeline([...state.activities].sort((a,b)=>Date.parse(b["Recorded at"])-Date.parse(a["Recorded at"])))+'</div>')}`;
+ ${view===4?performance():`<div class="snapshot">${summaryPanel(rows)}<div class="metricstrip">${strip}</div></div>`+(view<3?directory():'<div class="panel"><div class="row spread"><h2>Outreach history</h2>'+btn("Refresh","refresh")+'</div>'+timeline([...state.activities].sort((a,b)=>Date.parse(b["Recorded at"])-Date.parse(a["Recorded at"])))+'</div>')}`;
 
 }
 function edit(r,assignOnly=false,resume=""){
@@ -460,22 +482,23 @@ function outreach(r,type){
 function workspace(){
  if(window.BCX_LOCAL)return modal("Offline copy","Edits in this file stay on this device.");
  if(live){
-   if(fieldTeam()||[5,6].includes(view))return modal("Team workspace",`<p>Signed in as ${esc(member)} · ${esc(state.role==="Admin"?"LCVP IM · Admin":state.role)}</p>${btn("Sign out","logout")}`);
-   modal("Team workspace",`<p>Signed in as ${esc(member)}. Changes save automatically to Google Sheets.</p><p class="sub"><a href="${workbook}" target="_blank" rel="noopener">Open workbook ↗</a></p>${btn("Sign out","logout")}`);
+   if(state.role!=="Admin")return modal("Team workspace",`<p>Signed in as ${esc(member)} · ${esc(state.role==="Admin"?"LCVP IM · Admin":state.role)}</p>${btn("Sign out","logout")}`);
+   modal("Team workspace",`<p>Signed in as ${esc(member)}. Changes save automatically to Google Sheets.</p><p class="sub"><a href="${esc(state.sheet)}" target="_blank" rel="noopener">Open workbook ↗</a></p>${btn("Sign out","logout")}`);
    return;
  }
  }
 $("connection").onclick=workspace;
 $("form").onsubmit=async e=>{
- e.preventDefault();if(!submitAction)return;
+ e.preventDefault();if(!submitAction||$("form").getAttribute("aria-busy")==="true")return;
+ $("form").setAttribute("aria-busy","true");
  const buttons=[...$("form").querySelectorAll("button")],values=Object.fromEntries(new FormData(e.target));
  buttons.forEach(b=>b.disabled=true);
  const submit=$("form").querySelector('button[type="submit"]');
  const originalLabel=submit?.textContent;
  if(submit)submit.textContent=originalLabel==="Send email"?"Sending…":"Saving…";
- try{const resume=await submitAction(values);$("dialog").close();render();if(resume)resume();$("notice").textContent=live?(values.code?"Connected to Google Sheets.":"Saved to Google Sheets."):"Device only · Edits stay in this browser.";}
+ try{const resume=await submitAction(values);$("dialog").close();render();if(resume)resume();$("notice").textContent=live?(values.subject?"Email sent.":"Changes saved."):"Device only · Edits stay in this browser.";}
  catch(err){$("error").textContent=err.message;}
- finally{buttons.forEach(b=>b.disabled=false);if(submit)submit.textContent=originalLabel;}
+ finally{$("form").removeAttribute("aria-busy");buttons.forEach(b=>b.disabled=false);if(submit)submit.textContent=originalLabel;}
 };
 document.addEventListener("click",async e=>{
  const b=e.target.closest("[data-action]");if(!b)return;
@@ -499,6 +522,8 @@ document.addEventListener("click",async e=>{
  case "report":memberReport(id);break;
  case "resetVP":case "manage":case "editMember":case "createMember":case "transfer":case "removeUser":case "restoreUser":case "task":case "progress":teamDialog(action,id);syncLeader();break;
  case "close":$("dialog").close();break;
+ case "pick":{focused=id;const pane=document.querySelector(".spotList"),pos=pane?.scrollTop;render();if(pos)document.querySelector(".spotList").scrollTop=pos;break;}
+ case "mode":mode=id;render();break;
  case "finder":quickFind();break;
  case "jump":$("dialog").close();switchView(+id);break;
  case "pan":document.querySelector(".board").scrollBy({left:Number(id)*(document.querySelector(".lane").offsetWidth+12),behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});break;
@@ -562,7 +587,7 @@ $("signin").onsubmit=async e=>{
  }catch(error){$("loginError").textContent=error.message;}
  finally{button.disabled=false;button.textContent="Sign in ↗";}
 };
-document.querySelector(".poster").insertAdjacentHTML("beforeend",sculpture());
+
 document.addEventListener("keydown",e=>{
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"&&!document.body.classList.contains("locked")&&!$("dialog").open){
    e.preventDefault();quickFind();
@@ -592,7 +617,7 @@ async function checkForTeamChanges(){
       state=snapshot;
       render();
     }
-    $("syncStatus").textContent=[5,6].includes(view)?"Private team workspace":"Google Sheets connected";
+    $("syncStatus").textContent=state.role==="Admin"?"Google Sheets connected":"";
   }catch{
     if(live)$("syncStatus").textContent="Refresh failed · Retrying";
   }finally{refreshing=false;}
