@@ -601,3 +601,28 @@ footer img{width:68px;height:54px;object-fit:cover;border-radius:10px}
  .spotInfo .buttons,.spotBottom .tile-actions{flex-wrap:wrap}
  .guide{font-size:12px}
 }
+
+/* LC Thyna and IM brand lockup */
+.poster{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(16px,4vh,40px);background:radial-gradient(ellipse at 50% 60%,#271214 0%,#100f14 54%,#0a0b10 100%);isolation:isolate}
+.poster:before{opacity:.45;mask-image:linear-gradient(135deg,#000,transparent 53%,#000)}
+.posterTitle{position:relative;inset:auto;white-space:nowrap;letter-spacing:-.058em;line-height:1.1;font-weight:650;font-size:clamp(42px,5.2vw,94px)}
+.imMark{display:block;width:min(77%,55vh);aspect-ratio:1.47;position:relative;mix-blend-mode:screen;mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}
+.imMark img{width:100%;height:100%;position:absolute;inset:0;object-fit:cover;object-position:50% 39%;filter:contrast(1.12);border-radius:0}
+.imSign{display:grid;place-items:center;gap:13px;width:100%}
+.imSign>span{font-size:10px;letter-spacing:.21em;text-transform:uppercase;color:#d4bec0;font-weight:550}
+.imSign>span:before,.imSign>span:after{content:"";display:inline-block;width:30px;height:1px;background:#ff493b;vertical-align:middle;margin:0 12px}
+footer{gap:19px;margin-top:40px;border-top:1px solid #ffffff11;padding-top:23px}
+footer .imMark{width:132px;flex:none}
+footer strong{display:block;font-size:15px;letter-spacing:-.3px;color:#e7e8ef}
+footer .credit{border-left:1px solid #ffffff29;padding-left:18px;text-align:left}
+@media(max-width:840px){
+ .poster{flex-direction:row;justify-content:space-between;padding:0 5%;gap:0}
+ .posterTitle{font-size:clamp(24px,5.35vw,44px);white-space:normal;line-height:1.04;max-width:46%;margin-top:24px}
+ .imSign{width:50%;gap:2px}
+ .imMark{width:min(100%,29vh)}
+ .imSign>span{font-size:8px;letter-spacing:.11em}
+ .imSign>span:before,.imSign>span:after{width:10px;margin:0 5px}
+ footer .imMark{width:105px}
+ footer strong{font-size:13px}
+ footer .credit{font-size:11px;padding-left:12px}
+}
