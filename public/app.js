@@ -31,6 +31,7 @@ const paths={
  search:"M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6"
 };
 function icon(name){
+ if(name==="schedule"||name==="Follow-up")name="Follow-ups";if(name==="Meeting")name="Activity log";
  if(name==="My targets")name="Target list";if(name==="My tasks")name="Follow-ups";
  if(!Object.hasOwn(paths,name))return "";
  return `<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${paths[name]}"/></svg>`;
@@ -48,7 +49,7 @@ function field(name,v="",type="text",title=name,required=false){
 }
 function modal(title,body,action,label="Save changes"){
  submitAction=action;
- $("dialog").classList.toggle("drawer",!action&&body.includes("detailgrid"));
+ $("dialog").classList.toggle("profile",!action&&body.includes('class="partnerProfile"'));
  $("form").innerHTML=`<div class="modalhead"><h2>${esc(title)}</h2>${btn("×","close","","dismiss")}</div>${body}<p class="error" role="alert" id="error"></p>${action?`<div class="bottom">${btn("Cancel","close")}<button class="primary" type="submit">${esc(label)}</button></div>`:""}`;
  if(!$("dialog").open)$("dialog").showModal();
  $("dialog").scrollTop=0;
@@ -170,7 +171,7 @@ function spotlight(rows){
  <div class="tiles">${[["Phone",r.Phone],["Email",r.Email],["Next follow-up",r["Next follow-up"]]].map(([k,v])=>`<div><small>${k}</small>${esc(v||"—")}</div>`).join("")}</div>
  <div class="split"><div><small>Responsible VP</small><strong>${esc(r.Owner||"Unassigned")}</strong></div><div>${canEdit?btn(r.Owner?"Change VP":"Assign VP","assign",r.ID):""} ${assignmentControl(r)}</div></div>
  ${log.length?`<p class="lastNote">${esc(log[0].Actor||log[0]["Responsible VP"])} · ${esc(log[0].Type)} · ${esc(date(log[0]["Recorded at"]))}<br>${esc(log[0].Output?.slice(0,150))}</p>`:""}
- <div class="spotBottom">${canEdit?btn("Edit partner","edit",r.ID):""}${actionButtons(r,false)}${!ownWork(r)?btn("View history","detail",r.ID,"primary"):""}</div>
+ <div class="spotBottom">${actionButtons(r,false)}${canEdit?btn("Edit partner","edit",r.ID):""}${!ownWork(r)?btn("View history","detail",r.ID,"primary"):""}</div>
  </div></div>`;
 }
 function summaryPanel(rows){
@@ -567,10 +568,28 @@ function edit(r,assignOnly=false,resume=""){
  });
 }
 function detail(r){
- const pairs=HEADERS.filter(k=>r[k]&&!["ID","Name","Org ID"].includes(k));
- modal(r.Name,`<div class="buttons">${fieldTeam()||state.role==="VP"&&r.Owner&&r.Owner!==member?"":btn("Edit","edit",r.ID)+btn("Assign VP","assign",r.ID)}${assignmentControl(r)}${actionButtons(r,false)}${ownWork(r)?btn("Schedule meeting","schedule",r.ID)+btn("Log meeting","Meeting",r.ID)+btn("Follow-up","Follow-up",r.ID):""}</div>
- <dl class="detailgrid">${pairs.map(k=>`<div><dt>${esc(k)}</dt><dd>${esc(k==="Funnel Stage"?stages[r[k]]||r[k]:r[k])}</dd></div>`).join("")}</dl><h3>Touchpoint history</h3>${timeline(events(r))}`);
+ const canEdit=!fieldTeam()&&(state.role!=="VP"||!r.Owner||r.Owner===member);
+ const log=events(r);
+ const stageName=funnel(r)?(stages[r["Funnel Stage"]]&&r["Funnel Stage"]!=="LEAD"?stages[r["Funnel Stage"]]:"Contacted"):"Target";
+ const fields=HEADERS.filter(k=>r[k]&&!["ID","Name","Org ID","Owner","Department","Phone","Email","City","Funnel Stage","Next follow-up","Field"].includes(k));
+ const extra=fields.length?`<details class="partnerExtra"><summary>Partner details · ${fields.length}</summary><dl>${fields.map(k=>`<div><dt>${esc(k)}</dt><dd>${esc(r[k])}</dd></div>`).join("")}</dl></details>`:"";
+ const actions=actionButtons(r,false);
+ const manage=(canEdit?btn("Edit partner","edit",r.ID)+btn(r.Owner?"Change VP":"Assign VP","assign",r.ID):"")+(mayDelegate(r)?assignmentControl(r):"");
+ const info=(glyph,label,text)=>`<div>${icon(glyph)}<div><dt>${label}</dt><dd>${esc(text||"Not added")}</dd></div></div>`;
+ const email=/^x@x[.]x$/i.test((r.Email||"").trim())?"":r.Email;
+ const meta=[r.Department,r.Field,r.City].filter(Boolean).join(" · ");
+ modal(r.Name,`<div class="partnerProfile">
+ ${actions?`<div class="partnerActions">${actions}${ownWork(r)?btn("Schedule meeting","schedule",r.ID)+btn("Log meeting","Meeting",r.ID)+btn("Follow-up","Follow-up",r.ID):""}</div>`:""}
+ <div class="partnerColumns"><section class="partnerSummary">
+ <h3>Contact details</h3><dl>${info("Cold call","Phone",r.Phone)}${info("Email","Email",email)}${info("Follow-ups","Next follow-up",r["Next follow-up"]?(isOverdue(r)?"Overdue · ":"")+r["Next follow-up"]:"Not scheduled")}</dl>
+ <h3>Ownership</h3><dl>${info("Users","Responsible VP",r.Owner||"Unassigned")}${info("Members","Assigned teammate",r.delegateName||"Unassigned")}</dl>
+ ${manage?`<div class="buttons">${manage}</div>`:""}${extra}</section>
+ <section class="partnerLog"><h3>Activity history <span>${log.length}</span></h3>${log.length?timeline(log):`<div class="noTouches">${icon("Activity log")}<strong>No outreach yet</strong><small>Calls, emails and meetings will appear here.</small></div>`}</section></div></div>`);
+ const title=$("form").querySelector(".modalhead h2");
+ title.innerHTML=`<span class="partnerMark">${esc(initials(r.Name))}</span><span>${esc(r.Name)}<small>${esc(meta)}</small></span><b>${esc(stageName)}</b>`;
+ $("form").querySelector(".dismiss").setAttribute("aria-label","Close partner");
 }
+
 function outreach(r,type,schedule=false){
  if(!r.Owner)return edit(r,true,type);
  if(!ownWork(r))throw Error("Only the assigned teammate or responsible VP can log outreach.");

@@ -866,3 +866,49 @@ body,#login{background:radial-gradient(ellipse at 12% 0%,#39445a,transparent 72%
  .unitBadge b{font-size:10px}.unitBadge em{font-size:7px;letter-spacing:.4px}
  .welcomeHero .oct{width:56%;right:-6%}
 }
+/* Partner profile */
+#dialog.profile{width:min(94vw,910px);max-height:92dvh;background:#1c2330;border:1px solid #ffffff1c;border-radius:26px;color:#f6f8ff;scrollbar-width:thin}
+.profile #form{padding:0}
+.profile .modalhead{margin:0;padding:26px 28px 20px;align-items:flex-start;background:radial-gradient(ellipse at 5% 0%,#44323b,transparent 70%)}
+.profile .modalhead h2{display:flex;gap:14px;align-items:center;flex-wrap:wrap;min-width:0;font-size:24px;letter-spacing:-.6px;line-height:1.3;overflow-wrap:anywhere}
+.profile .modalhead h2 small{display:block;font-size:13px;color:#c0c9d9;font-weight:500;letter-spacing:0;margin-top:4px}
+.profile .modalhead h2 b,.partnerLog h3 span{font-size:12px;letter-spacing:0;background:#394658;color:#dce9ff;padding:5px 11px;border-radius:20px}
+.partnerMark{display:grid;place-items:center;background:linear-gradient(130deg,#ffdfbd,#ff9794);color:#422332;font-size:21px;font-weight:800;width:54px;height:54px;border-radius:18px;flex:none}
+.profile .dismiss{flex:none}
+.partnerActions,.partnerActions .tile-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.partnerActions{padding:0 28px 22px}
+.partnerActions button{font-size:13px;min-height:43px;padding:10px 15px;background:#323d50;color:#f6f8ff;border:1px solid #ffffff14;border-radius:13px;font-weight:650}
+.partnerActions button:hover{background:#465469}
+.partnerActions [data-action="Email"]{background:#ecf2ff;color:#172030}
+.partnerActions [data-action="Email"]:hover{background:#d3def4}
+.partnerActions [data-action="Cold call"],#desk .spotBottom [data-action="Cold call"]{background:#ff2c2c;color:#100608;font-weight:800}
+.partnerActions [data-action="Cold call"]:hover{background:#ff7169}
+#desk .spotBottom [data-action="Email"]{background:#edf1ff;color:#192031;box-shadow:none}
+.partnerColumns{border-top:1px solid #ffffff14;display:grid;grid-template-columns:43% minmax(0,1fr)}
+.partnerColumns section{padding:24px 28px;min-width:0;overflow-wrap:anywhere}
+.partnerColumns h3{font-size:16px;margin:0 0 15px;letter-spacing:-.3px}
+.partnerColumns dl{margin:0 0 21px}
+.partnerSummary dl>div{display:flex;gap:12px;align-items:flex-start;margin:13px 0}
+.partnerSummary dl svg{color:#b3c1da;margin-top:3px;flex:none}
+.partnerSummary dt{font-size:12px;color:#afbbcf}
+.partnerSummary dd{font-size:14px;font-weight:600;margin:3px 0 0;white-space:pre-wrap}
+.partnerSummary button{padding:8px 12px;font-size:12px;white-space:normal}
+.partnerExtra{border-top:1px solid #ffffff16;padding-top:16px;margin-top:18px}
+.partnerExtra summary{cursor:pointer;font-weight:650;font-size:14px}
+.partnerExtra dl>div{display:block}
+.partnerLog{background:#161d28;max-height:55dvh;overflow:auto;scrollbar-width:thin}
+.partnerLog h3 span{margin-left:6px}
+.partnerLog .history p{white-space:pre-wrap;overflow-wrap:anywhere}
+.noTouches{display:grid;justify-items:center;text-align:center;gap:9px;padding:60px 8px}
+.noTouches svg{width:44px;height:44px;color:#ff9889}
+.profile #error:empty{display:none}
+@media(max-width:800px){
+ .profile .modalhead,.partnerColumns section{padding:18px}
+ .partnerActions{padding:0 18px 18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .partnerActions .tile-actions{display:contents}
+ .partnerActions button{padding:9px 5px;white-space:normal;font-size:12px}
+ .partnerActions [data-action="schedule"]{grid-column:1/-1}
+ .profile .modalhead h2{font-size:19px;gap:9px}
+ .partnerMark{width:40px;height:40px;border-radius:13px;font-size:16px}
+}
+@media(max-width:620px){.partnerColumns{grid-template-columns:1fr}.partnerLog{max-height:none}.profile .modalhead h2 small{font-size:11px}.profile .modalhead h2 b{font-size:10px}}
