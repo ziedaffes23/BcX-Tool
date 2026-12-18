@@ -108,7 +108,7 @@ function scopeData(store,user,snapshot){
    const tracked=actor?.partner===e["Partner ID"]&&actor?.owner===e["Responsible VP"]&&actor?.name;
    const mine=tracked&&team.people.some(p=>p.id===actor.id&&p.vp===actor.vp);
    if(junior(user)&&!ids.has(e["Partner ID"])&&!mine)return [];
-   return [{...e,...(tracked&&actor.meeting?{meeting:actor.meeting}:{}),Actor:tracked?actor.name:e.Actor||e["Responsible VP"],actorId:tracked?actor.id:"",actorRole:tracked?actor.role:"VP"}];
+   return [{...e,...(tracked&&actor.meeting?{meeting:{...actor.meeting,invite:actor.invite}}:{}),Actor:tracked?actor.name:e.Actor||e["Responsible VP"],actorId:tracked?actor.id:"",actorRole:tracked?actor.role:"VP"}];
  });
  return {partners,activities,targets:junior(user)?[]:snapshot.targets,member:user.name,role:user.role,team,
    ...(user.role==="Admin"?{sheet:"https://docs.google.com/spreadsheets/d/1z1mDq9hf3hDdhuCxKNcwryuEYOFcAc2SnnJNbIslRlw/edit#gid=0"}:{})};
@@ -189,7 +189,7 @@ async function operate(store,user,p,endpoint,config){
   }
   check(!store.db.actors[id]||JSON.stringify(store.db.actors[id].meeting)===JSON.stringify(meeting),"Meeting changed. Reopen the partner before retrying.",409);
   if(!store.db.actors[id]){
-   store.db.actors[id]={meeting,id:user.id,name:user.name,role:user.role,owner:r.Owner,vp:owner.id,partner:r.ID};
+   store.db.actors[id]={meeting,...(meeting?{invite:"pending",invitee:user.email}:{}),id:user.id,name:user.name,role:user.role,owner:r.Owner,vp:owner.id,partner:r.ID};
    await persist(store);
  }
  const request={action:"contact",partnerId:r.ID,owner:r.Owner,id,type:p.type};
@@ -216,7 +216,7 @@ async function operate(store,user,p,endpoint,config){
      }
    }catch{progress.stageWarning=true;}
  }
- return {...result,...progress,...(meeting?{meeting,description:p.output}:{}),eventId:id,actorId:user.id,actor:user.name};
+ return {...result,...progress,...(meeting?{meeting:{...meeting,invite:store.db.actors[id].invite},description:p.output}:{}),eventId:id,actorId:user.id,actor:user.name};
 }
 
 function clean(value,max){
@@ -320,6 +320,37 @@ async function feed(req,res,store,config,endpoint){
 }
 
 
+// Only the organizer's standalone Apps Script holds the preimage of this public fingerprint.
+const invitationFingerprint="d6be95a13ebed4e7a6a42e488e8d9ada10467134c5efd04175705e3aff8035b5";
+async function invitationJobs(store,p,endpoint){
+ const sent=p.sent;
+ check(Array.isArray(sent)&&sent.length<=20&&sent.every(id=>typeof id==="string"&&/^bcx-[a-f0-9]{64}$/.test(id)),"Invalid receipt",400);
+ if(sent.length){
+   for(const id of sent){
+     const actor=store.db.actors[id];
+     if(actor?.invite==="pending")actor.invite="sent";
+   }
+   await persist(store);
+   return {jobs:[]};
+ }
+ const pending=Object.entries(store.db.actors).filter(([,a])=>a.invite==="pending"&&a.meeting?.start>Date.now());
+ if(!pending.length)return {jobs:[]};
+ const admin=store.users.find(u=>u.role==="Admin"&&!u.disabled);
+ check(admin,"Organizer unavailable");
+ const snapshot=await workbook(endpoint,admin,{action:"read"});
+ const jobs=[];
+ for(const [id,a] of pending){
+   const who=store.users.find(u=>u.id===a.id&&!u.disabled&&u.email===a.invitee);
+   if(!who||!/^[-a-z0-9._+]+@[a-z0-9.-]+$/i.test(who.email)||who.email===admin.email)continue;
+   const event=snapshot.activities.find(e=>e["Event ID"]===id&&e["Partner ID"]===a.partner&&e["Responsible VP"]===a.owner&&e.Delivery==="Recorded"&&e.Outcome==="Meeting booked");
+   if(!event)continue;
+   jobs.push({id,email:who.email,partner:String(event.Partner).replace(/[\r\n]/g," ").slice(0,150),start:a.meeting.start,end:a.meeting.end,place:a.meeting.place});
+   if(jobs.length===20)break;
+ }
+ return {jobs};
+}
+
+
 module.exports = async function handler(req,res) {
   res.setHeader("Cache-Control","private, no-store");
   const fail=(status,error)=>res.status(status).json({error});
@@ -338,6 +369,11 @@ module.exports = async function handler(req,res) {
     const config=JSON.parse(process.env.BCX_TEAM_AUTH);
     const payload=typeof req.body==="string"?JSON.parse(req.body):req.body;
 
+    if(payload.action==="inviteQueue"){
+      const hash=require("node:crypto").createHash("sha256").update(String(payload.token||"")).digest("hex");
+      check(timingSafeEqual(Buffer.from(hash),Buffer.from(invitationFingerprint)),"Invalid worker");
+      return res.json({data:await invitationJobs(await directory(config),payload,endpoint)});
+    }
     const login=payload.action==="login";
     if(payload.action==="logout"){
       cookie(res,"",0);

@@ -652,9 +652,10 @@ function calendarPanel(id){
  modal(id?"Meeting scheduled":"My calendar",list.map(e=>{
    const params=new URLSearchParams({action:"TEMPLATE",text:e.title,dates:CalendarKit.stamp(e.start)+"/"+CalendarKit.stamp(e.end),location:e.place});
    return '<section class="planning"><strong>'+esc(e.title)+'</strong><p>'+esc(localMeetingTime(e))+' · Tunis · '+(e.end-e.start)/60000+' min</p><p>'+esc(e.place)+'</p>'+
+    (e.invite?'<p>'+(e.invite==="sent"?"Google Calendar invitation sent from Zied. Please RSVP.":"Invitation queued from Zied. Bookings are checked every 5 minutes.")+'</p>':"")+
     (e.start-Date.now()<3600000?'<p>Less than an hour away. Set an immediate reminder instead.</p>':'')+
     '<div class="buttons">'+btn("Download .ics","ics",e.id,"primary")+'<a target="_blank" rel="noopener noreferrer" href="https://calendar.google.com/calendar/render?'+esc(params.toString())+'">Add to Google Calendar ↗</a></div></section>';
- }).join("")+(list.length?'<p>Open the file to import with a 1-hour alert. In Google Calendar, check the notification is set to 1 hour before saving. Skip manual import if already subscribed.</p>':'<p>No upcoming meetings. Open an assigned partner to schedule one.</p>')+
+ }).join("")+(list.length?'<p>Use manual import only if you need a backup. To avoid duplicates, accept the invitation instead. Check your own calendar notification is set to 1 hour before.</p>':'<p>No upcoming meetings. Open an assigned partner to schedule one.</p>')+
  '<section class="planning"><h3>Automatic updates</h3><p>Subscribe once to your private BcX calendar. Updates can take hours, so use the file for short notice. Only your own meetings are included.</p>'+btn("Set up calendar","subscription")+'</section>');
 }
 async function subscription(rotate=false){
@@ -672,7 +673,7 @@ function downloadMeeting(id){
  a.download="BcX-meeting.ics";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),15000);
 }
 function planningFields(){
- return '<section class="planning wide" id="planning" hidden><strong>Schedule in Tunisia time (UTC+1)</strong><div class="fields">'+field("when","","datetime-local","Date and time",true)+field("duration","60",["15","30","45","60","90","120"],"Minutes",true)+field("place","","text","Location or video link")+'</div><p>1-hour calendar alert · Only your calendar. No invitations sent to partners.</p></section>';
+ return '<section class="planning wide" id="planning" hidden><strong>Schedule in Tunisia time (UTC+1)</strong><div class="fields">'+field("when","","datetime-local","Date and time",true)+field("duration","60",["15","30","45","60","90","120"],"Minutes",true)+field("place","","text","Location or video link")+'</div><p>Zied’s calendar will invite you at your account email. Please RSVP and check your 1-hour reminder. The partner won’t receive an invitation.</p></section>';
 }
 function updatePlanning(){
  const panel=$("planning");

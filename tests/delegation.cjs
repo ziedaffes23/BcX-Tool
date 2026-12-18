@@ -33,7 +33,7 @@ global.fetch=async(endpoint,options)=>{
  const r=book.partners.find(x=>x.ID===p.partnerId);
  if(p.action==="contact"){
    assert.equal(r.Owner,p.owner);
-   if(!book.activities.some(x=>x["Event ID"]===p.id))book.activities.push({"Event ID":p.id,"Partner ID":r.ID,Partner:r.Name,"Responsible VP":r.Owner,Actor:r.Owner,Type:p.type,Output:p.output,Delivery:p.type==="Email"?"Sent":"Recorded"});
+   if(!book.activities.some(x=>x["Event ID"]===p.id))book.activities.push({"Event ID":p.id,"Partner ID":r.ID,Partner:r.Name,"Responsible VP":r.Owner,Actor:r.Owner,Outcome:p.outcome,Type:p.type,Output:p.output,Delivery:p.type==="Email"?"Sent":"Recorded"});
    if(r["Funnel Stage"]==="LEAD")r["Funnel Stage"]="CONTACTED";
  }
  if(p.action==="save"){
@@ -90,6 +90,19 @@ global.fetch=async(endpoint,options)=>{
  await run(m.session,"contact",{...planned,when:"2020-01-01T10:30"},400);
  const saved=await run(m.session,"contact",planned);
  assert(saved.meeting);
+ await run("","inviteQueue",{token:"bad",sent:[]},403);
+ const wrapper=require("node:vm").runInNewContext("("+require("fs").readFileSync(dir+"/api/crm.js","utf8").split("async function invitationJobs")[1].split("module.exports")[0].replace(/^\(/,"async function(")+")",{check:assert,workbook:async()=>book,persist:async()=>{}});
+ const mock={db:JSON.parse(value),users:[{role:"Admin",email:"admin@example.invalid"},{id:m.id,email:"junior@aiesec.net"}]};
+ const worker=async(sent=[])=> (await wrapper(mock,{sent},"mock")).jobs;
+ const jobs=await worker();
+ assert.equal(jobs.length,1);
+ assert.equal(jobs[0].email,"junior@aiesec.net");
+ assert.equal(jobs[0].partner,"Alpha");
+ assert.equal(jobs[0].place,"Room 1, Thyna");
+ assert.equal(jobs[0].id,saved.eventId);
+ await worker([saved.eventId]);
+ assert.equal((await worker()).length,0);
+ console.log("PASS scheduler only, confirmed booking, private queue, receipt deduplication");
  const key=(await run(m.session,"calendar")).key;
  const file=await fetchCalendar(key);
  assert.match(file,/DTSTART:20360309T133000Z/);
