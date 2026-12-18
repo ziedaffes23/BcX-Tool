@@ -1,4 +1,4 @@
-# LC Thyna Partner Desk
+# LC Thyna BcX Connect
 
 Open https://bcx-partner-desk.vercel.app and sign in using your AIESEC email and team password. The production site shares one Google workbook. The separate offline HTML stores changes in the current browser only.
 

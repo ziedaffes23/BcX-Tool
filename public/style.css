@@ -1,4 +1,4 @@
-/* Partner Desk · Thyna */
+/* BcX Connect · Thyna */
 :root{color-scheme:dark;--bg:#101113;--panel:#191a1e;--field:#141519;--line:#2c2e33;--text:#f5f5f7;--muted:#a2a5af;--red:#ff2c2c;--hot:#ff666b;--green:#53dfaa;--radius:15px;--gap:16px}
 *{box-sizing:border-box}
 body,h1,h2,h3,p,dl,dd{margin:0}
@@ -448,7 +448,7 @@ dd{overflow-wrap:anywhere;white-space:pre-wrap}
  .teamCard>.split{flex-wrap:wrap}
 }
 
-/* Partner Desk · IM */
+/* BcX Connect · IM */
 :root{--bg:#10121c;--panel:#222531;--field:#171a26;--muted:#babdce;--line:#353844;--hot:#b5fa32;--red:#afff16;--radius:26px;--gap:13px}
 body{font-family:"Segoe UI Variable","Segoe UI",Arial,sans-serif;background:radial-gradient(ellipse 95% 700px at 40% -100px,#324159,#181c29 62%,#10121b);background-attachment:fixed;min-height:100vh}
 h1{font-weight:450;font-size:clamp(32px,3.3vw,52px);letter-spacing:-.055em}

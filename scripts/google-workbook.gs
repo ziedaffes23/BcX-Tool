@@ -5,8 +5,8 @@ const TABLES = {
   targets:["BCX CRM Targets",["Department","Department owner","Signed target"]],
   activities:["BCX Outreach Log",["Event ID","Partner ID","Partner","Recorded at","Responsible VP","Type","Outcome","Output","Next follow-up","Proof / documents","Actor","Delivery"]]
 };
-function onOpen(){SpreadsheetApp.getUi().createMenu("BCX Connect").addItem("Open outreach desk","openWorkspace_").addItem("Issue member access keys","issueKeys_").addToUi();}
-function openWorkspace_(){SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(CRM_HTML).setWidth(1350).setHeight(820),"BCX Connect");}
+function onOpen(){SpreadsheetApp.getUi().createMenu("BcX Connect").addItem("Open BcX Connect","openWorkspace_").addItem("Issue member access keys","issueKeys_").addToUi();}
+function openWorkspace_(){SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(CRM_HTML).setWidth(1350).setHeight(820),"BcX Connect");}
 function issueKeys_(){
   const ui=SpreadsheetApp.getUi();
   if(ui.alert("Issue new member keys?","Previously issued keys will expire. Give each VP only their own key.",ui.ButtonSet.YES_NO)!==ui.Button.YES)return;
@@ -15,7 +15,7 @@ function issueKeys_(){
   ui.alert(keys.map(x=>x.member+"\n"+x.key).join("\n\n"));
 }
 function digest_(value){return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,String(value||"")));}
-function doGet(){return HtmlService.createHtmlOutput(CRM_HTML).setTitle("BCX Connect").addMetaTag("viewport","width=device-width, initial-scale=1");}
+function doGet(){return HtmlService.createHtmlOutput(CRM_HTML).setTitle("BcX Connect").addMetaTag("viewport","width=device-width, initial-scale=1");}
 function doPost(e){
   try{return json_({data:crmRequest(JSON.parse(e.postData.contents))});}
   catch(error){return json_({error:error.message});}
