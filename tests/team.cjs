@@ -47,8 +47,8 @@ const login=(name,password="group",code)=>run("","login",{email:name+"@aiesec.ne
  await run(m,"updateTask",update);
  await run(m,"updateTask",update,409);
  await run(other,"updateTask",{...update,revision:1},403);
- for(const c of [l,other])assert.equal((await run(c,"read")).team.tasks.length,0);
- for(const c of [z,v,m])assert.equal((await run(c,"read")).team.tasks[0].status,"Done");
+ for(const c of [other])assert.equal((await run(c,"read")).team.tasks.length,0);
+ for(const c of [z,v,m,l])assert.equal((await run(c,"read")).team.tasks[0].status,"Done");
  await run(v,"removeUser",{person},403);
  await run(z,"removeUser",{person:"u2"},403);
  await run(z,"removeUser",{person:"u0"},409);

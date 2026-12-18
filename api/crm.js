@@ -64,7 +64,7 @@ function visible(user,p){
    user.role==="Team leader"&&p.vp===user.vp&&p.leader===user.id;
 }
 function teamView({users,db},user){
- const people=users.filter(p=>visible(user,p)).map(({id,name,email,role,vp,leader,disabled})=>({id,name,email,role,vp,leader,disabled}));
+ const people=users.filter(p=>user.role==="LCP"?p.role==="VP"||junior(p):visible(user,p)).map(({id,name,email,role,vp,leader,disabled})=>({id,name,...(user.role==="LCP"?{}:{email}),role,vp,leader,disabled}));
  const tasks=db.tasks.filter(t=>people.some(p=>p.id===t.person));
  const manager=users.find(p=>p.id===user.vp);
  const leader=users.find(p=>p.id===user.leader);
@@ -372,7 +372,9 @@ module.exports = async function handler(req,res) {
     if(payload.action==="inviteQueue"){
       const hash=require("node:crypto").createHash("sha256").update(String(payload.token||"")).digest("hex");
       check(timingSafeEqual(Buffer.from(hash),Buffer.from(invitationFingerprint)),"Invalid worker");
-      return res.json({data:await invitationJobs(await directory(config),payload,endpoint)});
+      const data=await invitationJobs(await directory(config),payload,endpoint);
+      console.info("BcX organizer connected",data.jobs.length);
+      return res.json({data});
     }
     const login=payload.action==="login";
     if(payload.action==="logout"){

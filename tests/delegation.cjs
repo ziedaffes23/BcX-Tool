@@ -53,6 +53,13 @@ global.fetch=async(endpoint,options)=>{
    return {id:team.self,session};
  };
  const tl=await add("lead","Team leader"),m=await add("junior","Member",tl.id),peer=await add("other","Member"),external=await add("external","Member","","u1");
+ const president=await login("abderrahmen.louhichi");
+ const leadership=await run(president,"read");
+ assert(leadership.team.people.some(x=>x.id===m.id)&&leadership.team.people.some(x=>x.id===external.id));
+ assert(!leadership.sheet&&!leadership.team.people.some(p=>p.email||p.role==="Admin"));
+ await run(president,"resetVP",{person:"u0",password:"new-pass-123"},403);
+ await run(president,"assignTask",{person:m.id,title:"Test",due:"2030-01-01"},403);
+ console.log("PASS LCP team oversight, protected admin actions");
  await run(z,"removeUser",{person:tl.id},409);
  assert((await run(z,"read")).sheet);
  for(const c of [m.session,tl.session,v])assert(!("sheet" in await run(c,"read")));

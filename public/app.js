@@ -277,7 +277,7 @@ function performance(){
 let layout="board";
 function teamPage(){
  const {people,tasks,manager}=state.team;
- const admin=state.role==="Admin",self=state.role==="Member";
+ const admin=["Admin","LCP"].includes(state.role),self=state.role==="Member";
  const vps=people.filter(x=>x.role==="VP"&&!x.disabled);
  const members=people.filter(x=>["Member","Team leader"].includes(x.role)&&(!teamVP||x.vp===teamVP));
  const jobs=tasks.filter(t=>members.some(m=>m.id===t.person));
@@ -289,15 +289,15 @@ function teamPage(){
   const vp=manager||vps.find(x=>x.id===m.vp)?.name||member;
   const cards=work.map(t=>`<article class="job">
    <div class="split"><strong>${esc(t.title)}</strong><span class="statusTag ${late(t)?"miss":t.status==="Done"?"done":""}">${esc(t.status)}</span></div>
-   <div class="split"><small>${late(t)?"Overdue":"Due"} ${esc(t.due)} · Assigned by ${esc(t.by)}</small>${admin?btn("Manage","manage",t.id):btn("Update","progress",t.id)}</div>
+   <div class="split"><small>${late(t)?"Overdue":"Due"} ${esc(t.due)} · Assigned by ${esc(t.by)}</small>${state.role==="LCP"?"":admin?btn("Manage","manage",t.id):btn("Update","progress",t.id)}</div>
    ${t.updates.length?`<details><summary>${t.updates.length} ${t.updates.length===1?"update":"updates"} · ${esc(date(t.updates[0].at))}</summary>${t.updates.map(u=>`<p><small>${esc(u.by)} · ${esc(date(u.at))} · ${esc(u.status)}</small><br>${esc(u.note)}</p>`).join("")}</details>`:""}
   </article>`).join("");
-  return `<section class="surface teamCard"><div class="split"><div class="identity"><b class="avatar shade1">${initials(m.name)}</b><div><strong>${esc(m.name)}</strong><small>${esc(m.role)} · ${esc(people.find(u=>u.id===m.leader)?.name||state.team.leader||vp)}</small></div></div>${self||state.team.self===m.id?"":btn("Assign task","task",m.id,"primary")}</div>
+  return `<section class="surface teamCard"><div class="split"><div class="identity"><b class="avatar shade1">${initials(m.name)}</b><div><strong>${esc(m.name)}</strong><small>${esc(m.role)} · ${esc(people.find(u=>u.id===m.leader)?.name||state.team.leader||vp)}</small></div></div>${self||state.role==="LCP"||state.team.self===m.id?"":btn("Assign task","task",m.id,"primary")}</div>
    ${state.role==="VP"&&!m.disabled?btn("Assign target","assignTarget",m.id,"primary"):""}${metrics(m)}<div class="meter"><i style="width:${work.length?done/work.length*100:0}%"></i></div>
    <small>${done} of ${work.length} tasks complete · ${work.filter(late).length} overdue</small>
    ${cards||'<p class="sub">No tasks assigned yet.</p>'}</section>`;
  }).join("");
- return `${self?"":'<p class="guide">Select a person’s activity totals for the full history. Use Assign to member on a target or deal. VPs can also assign targets directly from a member’s card.</p>'}<section class="metricstrip teamStats">${[["Members",members.length],["Open tasks",jobs.length-closed],["Completed",closed],["Overdue",jobs.filter(late).length]].map(([k,n])=>`<div><span>${k}</span><b>${n}</b></div>`).join("")}</section>
+ return `${self||state.role==="LCP"?"":'<p class="guide">Select a person’s activity totals for the full history. Use Assign to member on a target or deal. VPs can also assign targets directly from a member’s card.</p>'}<section class="metricstrip teamStats">${[["Members",members.length],["Open tasks",jobs.length-closed],["Completed",closed],["Overdue",jobs.filter(late).length]].map(([k,n])=>`<div><span>${k}</span><b>${n}</b></div>`).join("")}</section>
  <div class="split teamTools"><h2>${self?"My assignments":admin?"Member progress":"My team"}</h2>${admin?`<select id="teamVP" aria-label="Filter by VP"><option value="">All VPs</option>${vps.map(v=>`<option value="${v.id}" ${teamVP===v.id?"selected":""}>${esc(v.name)}</option>`).join("")}</select>`:btn("Refresh","refresh")}</div>
  <div class="teams">${list||`<div class="surface"><h2>No members yet</h2><p>${admin?"Add a user and choose their VP to start assigning tasks.":"Zied can add members to your team from Users."}</p></div>`}</div>`;
 }
@@ -519,10 +519,10 @@ function overview(){
  <section class="departments"><div class="split"><h2>Departments</h2>${btn("All members · "+members.length,"view",5,"quiet")}</div><div class="covers">${state.targets.filter(t=>t.Department).map((t,i)=>`<button class="cover" data-action="reviewVP" data-id="${esc(t["Department owner"])}">${badgeArt(t.Department)}<span>${esc(t.Department)}<small>${esc(t["Department owner"])}</small></span></button>`).join("")}</div></section>
  <section class="orbitBlock"><div class="split"><h2>Team activity</h2>${btn("Log","view",3,"quiet")}</div>${orbitPanel(report.items)}</section>
  <div class="issuesBar">${issues.map(([symbol,n,label,action,id])=>`<button data-action="${action}" data-id="${id}"><b>${n}</b><span>${label}</span></button>`).join("")}</div>
- <div class="contactRail" aria-label="Department leads">${icon("Members")}${state.targets.filter(t=>t.Department).map((t,i)=>`<button data-action="reviewVP" data-id="${esc(t["Department owner"])}" aria-label="${esc(t["Department owner"])}" title="${esc(t["Department owner"])}" class="avatar shade${i}">${initials(t["Department owner"])}</button>`).join("")}${btn("Users","view",6)}</div></div>
+ <div class="contactRail" aria-label="Department leads">${icon("Members")}${state.targets.filter(t=>t.Department).map((t,i)=>`<button data-action="reviewVP" data-id="${esc(t["Department owner"])}" aria-label="${esc(t["Department owner"])}" title="${esc(t["Department owner"])}" class="avatar shade${i}">${initials(t["Department owner"])}</button>`).join("")}${state.role==="Admin"?btn("Users","view",6):btn("Members","view",5)}</div></div>
  <div class="adminGrid">${activityChart(report.days,report.items)}<section class="surface leads"><div class="split"><h2>Department leads</h2>${btn("Performance","view",4,"quiet")}</div>${leadRows}</section>
  <section class="surface recent"><div class="split"><h2>Latest updates</h2>${btn("Activity log","view",3,"quiet")}</div>${feed.map(f=>`<button data-action="${f.action}" data-id="${esc(f.id)}"><b>${esc(f.name)}</b><span>${esc(f.label)}</span><small>${esc(date(f.at))}</small></button>`).join("")||'<p class="sub">Calls, emails and task updates will appear here.</p>'}</section>
- <section class="surface shortcuts"><h2>Administration</h2>${btn("Manage accounts","view",6)}${btn("Review member tasks","view",5)}${btn("Edit department goals","goals")}</section>
+ <section class="surface shortcuts">${state.role==="Admin"?"<h2>Administration</h2>"+btn("Manage accounts","view",6):"<h2>LC overview</h2>"+btn("Review performance","view",4)}${btn("Review member tasks","view",5)}${btn("Edit department goals","goals")}</section>
  </div></div>`;
 }
 function reviewVP(name){
@@ -547,13 +547,13 @@ function render(){
    return;
  }
 
- const tabs=fieldTeam()?[0,1,2,3,5]:state.role==="Admin"?[7,4,0,1,2,3,5,6]:state.role==="VP"?[0,1,2,3,4,5]:[0,1,2,3,4];
+ const tabs=fieldTeam()?[0,1,2,3,5]:state.role==="Admin"?[7,4,0,1,2,3,5,6]:state.role==="LCP"?[7,4,0,1,2,3,5]:state.role==="VP"?[0,1,2,3,4,5]:[0,1,2,3,4];
  if(live&&!tabs.includes(7))tabs.unshift(7);
  if(!tabs.includes(view)){view=tabs[0];$("crumb").textContent=views[view];}
  document.querySelector("nav").innerHTML=tabs.map(i=>(i===0?'<small>Pipeline</small>':i===5&&tabs.length>1?'<small>Team</small>':"")+btn(fieldTeam()&&i===0?"My targets":state.role==="Member"&&i===5?"My tasks":views[i],"view",i,view===i?"active":"")).join("");
  $("content").dataset.view=view;
  $("syncStatus").textContent=live?state.role==="Admin"?"Google Sheets connected":"": "Device only";
- if(view===7){$("content").innerHTML=state.role==="Admin"?overview():welcomePage();return;}
+ if(view===7){$("content").innerHTML=["Admin","LCP"].includes(state.role)?overview():welcomePage();return;}
  if(view>=5){
    const title=view===6?"Users":state.role==="Member"?"My tasks":state.role==="Team leader"?"My team":"Members";
    $("content").innerHTML=`<div class="head"><div><p class="kicker">${view===6?"Administration":"Team workspace"}</p><h1>${title}</h1></div>${state.role==="Admin"?btn("Add user","createMember","","primary"):""}</div>${view===6?userPage():teamPage()}`;
@@ -729,7 +729,14 @@ document.addEventListener("click",async e=>{
  case "assignTarget":assignTargetTo(id);break;
  case "delegate":delegatePartner(r);break;
  case "report":memberReport(id);break;
- case "resetVP":case "manage":case "editMember":case "createMember":case "transfer":case "removeUser":case "restoreUser":case "task":case "progress":teamDialog(action,id);syncLeader();break;
+ case "manage":
+   if(state.role==="LCP"){
+    const task=state.team.tasks.find(t=>t.id===id);
+    if(task)modal(task.title,"<p>"+esc(task.status)+" · Due "+esc(task.due)+"</p>"+task.updates.map(u=>"<p>"+esc(u.by)+" · "+esc(u.status)+"<br>"+esc(u.note)+"</p>").join(""));
+    break;
+   }
+   teamDialog(action,id);syncLeader();break;
+ case "resetVP":case "editMember":case "createMember":case "transfer":case "removeUser":case "restoreUser":case "task":case "progress":teamDialog(action,id);syncLeader();break;
  case "close":$("dialog").close();break;
  case "pick":{focused=id;const pane=document.querySelector(".spotList"),pos=pane?.scrollTop;render();if(pos)document.querySelector(".spotList").scrollTop=pos;break;}
  case "mode":mode=id;render();break;
