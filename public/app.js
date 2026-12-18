@@ -321,7 +321,7 @@ function gauge(signed,goal){
  const ratio=goal?Math.min(1,signed/goal):0;
  const ticks=Array.from({length:62},(_,i)=>{
  const a=i*260/61-130;
- return `<path d="M0 -85v${i%5?13:18}" stroke="${i<ratio*62?"#b5ff26":"#393b41"}" stroke-width="4" transform="rotate(${a})"/>`;
+ return `<path d="M0 -85v${i%5?13:18}" stroke="${i<ratio*62?"#ff2c2c":"#393b41"}" stroke-width="4" transform="rotate(${a})"/>`;
  }).join("");
  return `<div class="gauge"><svg viewBox="-100 -96 200 162" aria-hidden="true">${ticks}</svg><div><b>${signed}</b><span>${goal===null?"Signed":"of "+goal+" signed"}</span></div></div>`;
 }
@@ -333,9 +333,9 @@ function lineGraph(values,peak){
    route+=` C${mid},${v} ${mid},${y} ${x},${y}`;
  }
  return `<svg class="curve" viewBox="0 0 1000 180" preserveAspectRatio="none" aria-hidden="true">
- <defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="#b2ff19" stop-opacity=".45"/><stop offset="1" stop-color="#b2ff19" stop-opacity=".01"/></linearGradient></defs>
+ <defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="#ff2c2c" stop-opacity=".45"/><stop offset="1" stop-color="#ff2c2c" stop-opacity=".01"/></linearGradient></defs>
  <path fill="url(#fill)" d="${route} V180 H${500/values.length} Z"/>
- <path fill="none" d="${route}" stroke="#b2ff19" stroke-width="3" vector-effect="non-scaling-stroke" pathLength="1"/></svg>`;
+ <path fill="none" d="${route}" stroke="#ff2c2c" stroke-width="3" vector-effect="non-scaling-stroke" pathLength="1"/></svg>`;
 }
 function board(rows){
  const columns=Object.keys(stages).slice(1).filter(key=>!stage||stage===key);
