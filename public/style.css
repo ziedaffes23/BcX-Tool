@@ -392,3 +392,58 @@ dd{overflow-wrap:anywhere;white-space:pre-wrap}
 .lane button small:empty{display:none}
 @media(min-width:1310px){.lane{flex-basis:15.3%}.laneArrows{display:none}.lane h3{font-size:12px}.lane button{padding:10px}.lane button b{font-size:14px}}
 @media(max-width:640px){.attention{grid-row:2}.leader .identity{min-width:0;overflow-wrap:anywhere}.column b{font-size:10px}}
+
+/* Horizontal workspace navigation */
+#desk aside{position:sticky;top:0;z-index:9;inset-inline:auto;width:100%;border:0;border-bottom:1px solid var(--line);display:flex;align-items:center;flex-direction:row;gap:24px;justify-content:space-between;overflow:visible;background:#141518f7;padding:12px clamp(16px,3vw,56px);backdrop-filter:blur(16px)}
+#desk main{margin:0 auto;max-width:1650px}
+#desk header{height:53px}
+#desk .brand{flex:none;font-size:17px}
+#desk nav{display:flex;gap:4px;overflow:auto;scrollbar-width:thin;align-items:center}
+#desk nav button{white-space:nowrap;flex:0 0 auto;flex-direction:row;padding:10px 12px;gap:7px;font-size:13px}
+#desk nav svg{width:16px;height:16px}
+#desk .term,#desk nav small{display:none}
+#desk #connection{padding:0;margin:0;flex:none;border:0}
+#desk #connection:after{margin-left:6px}
+#desk .head{margin:18px 0}
+.delegate{color:#fcaaa9;border:1px dashed #613437;background:#341e24;padding:5px 9px;margin:5px 0;font-size:12px}
+.delegate:hover{background:#4e272b}
+.teamCard .identity{min-width:0}
+.teamScope{display:flex;align-items:center;gap:7px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin:8px 0}
+.teamScope strong{color:white}
+.teamScope span{color:#666977}
+.memberMetrics{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
+.memberMetrics button{flex:1;display:grid;gap:4px;text-align:left;justify-content:stretch;padding:10px 12px;min-width:82px}
+.memberMetrics b{font-size:22px;line-height:1}
+#form .teamLog{max-height:42vh;overflow:auto}
+#form .teamLog p{overflow-wrap:anywhere}
+#form .job small{display:block}
+#form .job .buttons{margin-top:9px}
+#form .job input{max-width:100%}
+#form select option{color:white;background:var(--field)}
+.guide{border-left:2px solid var(--hot);padding:9px 13px;background:#231c21;margin:10px 0 17px;line-height:1.6}
+.guide b{color:white}
+.lane .delegated{font-size:12px;font-weight:550;color:#ffb1af}
+@media(max-width:1440px){
+ #desk aside{gap:14px;padding-inline:18px}
+ #desk nav button{padding:9px;font-size:13px}
+ #desk .brand{font-size:15px}
+ #desk .brand img{width:36px}
+}
+@media(max-width:1280px){
+ #desk aside{flex-wrap:wrap;gap:8px}
+ #desk nav{width:100%;order:3;justify-content:center}
+ #desk nav button{flex:1 0 auto}
+}
+@media(max-width:1020px){
+ #desk nav{justify-content:start}
+ #desk nav button{flex:1 0 auto;padding:8px;font-size:12px}
+}
+@media(max-width:840px){
+ #desk aside{position:static;padding:8px 12px}
+ #desk nav:has(button:nth-child(5)){display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+ #desk nav button{padding:7px 1px;flex-direction:column;gap:4px;font-size:11px}
+ #desk #connection{max-width:47%;overflow-wrap:anywhere}
+ #desk #connection:after{display:none}
+ #desk .head{margin:13px 0}
+ .teamCard>.split{flex-wrap:wrap}
+}

@@ -24,6 +24,7 @@ function check(ok,message="Access denied.",status=403){
 async function directory(config){
  const result=await get(file,{access:"private",useCache:false});
  const db=result?await new Response(result.stream).json():{members:[],blocked:[],tasks:[],versions:{}};
+ db.assignments??=[];db.actors??={};db.vpAuth??={};
  const users=config.users.map((u,i)=>{
    const [name,role]=staff[u.email.split("@")[0]];
    const id="u"+i;
@@ -39,16 +40,136 @@ async function persist({db,etag}){
    throw error;
  }
 }
-function visible(user,person){
- return user.role==="Admin"||person.role==="Member"&&(
-   user.role==="VP"&&person.vp===user.id||user.role==="Member"&&person.id===user.id);
+function junior(u){
+ return ["Member","Team leader"].includes(u?.role);
+}
+function visible(user,p){
+ if(user.role==="Admin")return true;
+ if(!junior(p))return false;
+ return user.id===p.id||user.role==="VP"&&p.vp===user.id||
+   user.role==="Team leader"&&p.vp===user.vp&&p.leader===user.id;
 }
 function teamView({users,db},user){
- const people=users.filter(p=>visible(user,p)).map(({id,name,email,role,vp,disabled})=>({id,name,email,role,vp,disabled}));
+ const people=users.filter(p=>visible(user,p)).map(({id,name,email,role,vp,leader,disabled})=>({id,name,email,role,vp,leader,disabled}));
  const tasks=db.tasks.filter(t=>people.some(p=>p.id===t.person));
  const manager=users.find(p=>p.id===user.vp);
- return {people,tasks,manager:manager?.name};
+ const leader=users.find(p=>p.id===user.leader);
+ return {people,tasks,manager:manager?.name,leader:leader?.name,self:user.id};
 }
+function position(store,p,person){
+ const role=p.role||person?.role||"Member";
+ check(junior({role}),"Choose Member or Team leader.",400);
+ const leader=role==="Member"?p.leader||"":"";
+ const vp=store.users.find(x=>x.id===p.vp&&x.role==="VP"&&!x.disabled);
+ check(vp,"Choose an active VP.",400);
+ if(leader)check(store.db.members.some(m=>m.role==="Team leader"&&m.id===leader&&m.vp===vp.id&&m!==person),"Choose a team leader under this VP.",400);
+ if(person&&person.role==="Team leader"&&(person.vp!==vp.id||role!==person.role)){
+   check(!store.db.members.some(m=>m.leader===person.id),"Move this leader’s members first.",409);
+ }
+ if(person&&person.vp!==vp.id)store.db.assignments=store.db.assignments.filter(x=>x.person!==person.id);
+ return {vp:vp.id,role,leader};
+}
+async function workbook(endpoint,vp,request){
+ const result=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({...request,key:vp.key}),signal:AbortSignal.timeout(50000)});
+ const body=await result.json();
+ if(body.error)check(false,body.error,400);
+ return body.data;
+}
+function assignment(store,r){
+ const a=store.db.assignments.find(x=>x.partner===r.ID);
+ if(!a)return;
+ const person=store.db.members.find(m=>m.id===a.person&&m.vp===a.vp);
+ if(person&&store.users.some(v=>v.id===a.vp&&v.name===r.Owner&&!v.disabled))return person;
+}
+function scopeData(store,user,snapshot){
+ const team=teamView(store,user);
+ const partners=snapshot.partners.flatMap(r=>{
+   const assigned=assignment(store,r);
+   if(junior(user)&&(!assigned||!visible(user,assigned)))return [];
+   return [{...r,delegate:assigned?.id||"",delegateName:assigned?.name||""}];
+ });
+ const ids=new Set(partners.map(x=>x.ID));
+ const activities=snapshot.activities.flatMap(e=>{
+   const actor=store.db.actors[e["Event ID"]];
+   const tracked=actor?.partner===e["Partner ID"]&&actor?.owner===e["Responsible VP"]&&actor?.name;
+   const mine=tracked&&team.people.some(p=>p.id===actor.id&&p.vp===actor.vp);
+   if(junior(user)&&!ids.has(e["Partner ID"])&&!mine)return [];
+   return [{...e,Actor:tracked?actor.name:e.Actor||e["Responsible VP"],actorId:tracked?actor.id:"",actorRole:tracked?actor.role:"VP"}];
+ });
+ return {partners,activities,targets:junior(user)?[]:snapshot.targets,member:user.name,role:user.role,team};
+}
+async function operate(store,user,p,endpoint,config){
+ const juniorUser=junior(user);
+ const owner=juniorUser?store.users.find(v=>v.id===user.vp&&v.role==="VP"&&!v.disabled):user;
+ check(owner,"Your VP’s access is paused. Contact Zied.",403);
+ const snapshot=async()=>workbook(endpoint,owner,{action:"read"});
+ const loadPartner=async id=>{
+   check(typeof id==="string"&&id.length>0,"Select a partner.",400);
+   const record=(await snapshot()).partners.find(r=>r.ID===id);
+   check(record,"Partner not found. Refresh and try again.",404);
+   return record;
+ };
+ if(p.action==="read"){
+   const empty=juniorUser&&!store.db.assignments.some(a=>a.vp===user.vp&&store.db.members.some(m=>m.id===a.person&&visible(user,m)))&&!Object.values(store.db.actors).some(a=>a.id===user.id||user.role==="Team leader"&&a.vp===user.vp);
+   return scopeData(store,user,empty?{partners:[],activities:[]}:await snapshot());
+ }
+ if(p.action==="delegate"){
+   check(["Admin","VP","Team leader"].includes(user.role));
+   const r=await loadPartner(p.partnerId);
+   const vp=store.users.find(x=>x.role==="VP"&&!x.disabled&&x.name===r.Owner);
+   check(vp,"Assign an active VP first.",409);
+   const current=assignment(store,r);
+   check(user.role==="Admin"||vp.id===owner.id&&(!juniorUser||current&&visible(user,current)));
+   check((current?.id||"")===p.previous,"Assignment changed. Refresh before assigning.",409);
+   const next=store.db.members.find(m=>m.id===p.person);
+   if(p.person)check(next&&next.vp===vp.id&&visible(user,next));
+   else check(!juniorUser,"Return the partner to your own name or ask your VP.");
+   store.db.assignments=store.db.assignments.filter(a=>a.partner!==r.ID);
+   if(next)store.db.assignments.push({partner:r.ID,person:next.id,vp:vp.id,by:user.name,at:new Date().toISOString()});
+   await persist(store);
+   return {saved:true};
+ }
+ if(p.action==="save"){
+   check(!juniorUser&&["partners","targets"].includes(p.kind));
+   if(p.kind==="targets")check(["Admin","LCP"].includes(user.role));
+   const cleanRecord=x=>{
+     if(!x)return x;
+     const {delegate,delegateName,...rest}=x;
+     return rest;
+   };
+   const next=cleanRecord(p.next),original=cleanRecord(p.original);
+   if(p.kind==="partners"&&user.role==="VP"&&original){
+     const current=await loadPartner(next.ID);
+     check(!current.Owner||current.Owner===user.name,"Only the responsible VP or administration can edit this partner.");
+   }
+   const saved=await workbook(endpoint,user,{action:"save",kind:p.kind,original,next});
+   if(p.kind==="partners"&&original?.Owner!==next.Owner&&store.db.assignments.some(a=>a.partner===next.ID)){
+     store.db.assignments=store.db.assignments.filter(a=>a.partner!==next.ID);
+     await persist(store);
+   }
+   return saved;
+ }
+ check(p.action==="contact"&&owner.role==="VP");
+ if(juniorUser)check(store.db.assignments.some(x=>x.person===user.id&&x.partner===p.partnerId&&x.vp===owner.id),"This partner is not assigned to you.");
+ check(typeof p.id==="string"&&/^[\w-]{12,100}$/.test(p.id),"Invalid activity reference.",400);
+ const r=await loadPartner(p.partnerId);
+ check(r.Owner===owner.name&&(!juniorUser||assignment(store,r)?.id===user.id),"Only the responsible VP or assigned person can record outreach.");
+ check(["Email","Cold call","Virtual Meeting","Physical Meeting","Follow-up","Meeting"].includes(p.type));
+ check(typeof p.output==="string"&&p.output.trim()&&p.output.length<30000,"Enter the message or call notes.",400);
+ const id="bcx-"+signature(config,JSON.stringify([user.id,p.id,r.ID,p.type]));
+ if(!store.db.actors[id]){
+   store.db.actors[id]={id:user.id,name:user.name,role:user.role,owner:r.Owner,vp:owner.id,partner:r.ID};
+   await persist(store);
+ }
+ const request={action:"contact",partnerId:r.ID,owner:r.Owner,id,type:p.type};
+ for(const key of ["outcome","subject","output","to","proof","nextDate"])request[key]=String(p[key]||"");
+ if(juniorUser){
+   if(p.type==="Email")request.output+="\n\nContact AIESEC · "+user.name+" | "+user.email;
+   else request.output=user.name+" · "+request.output;
+ }
+ return workbook(endpoint,owner,request);
+}
+
 function clean(value,max){
  check(typeof value==="string"&&value.trim()&&value.length<=max,"Complete all fields and check their length.",400);
  return value.trim();
@@ -57,8 +178,14 @@ async function updateTeam(store,user,p){
  const {db,users}=store;
  const person=users.find(x=>x.id===p.person);
  const admin=user.role==="Admin";
- if(p.action==="editMember"){
-   check(admin&&person?.role==="Member");
+ if(p.action==="resetVP"){
+   check(admin&&person?.role==="VP");
+   check(typeof p.password==="string"&&p.password.trim().length>=12&&p.password.length<=128,"Use 12 to 128 characters.",400);
+   const salt=randomBytes(24).toString("hex");
+   db.vpAuth[person.id]={salt,passwordHash:(await derive(p.password,salt,64)).toString("hex")};
+   db.versions[person.id]=randomUUID();
+ }else if(p.action==="editMember"){
+   check(admin&&junior(person));
    const email=clean(p.email,180).toLowerCase();
    check(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&!users.some(x=>x!==person&&x.email===email),"Enter a unique email address.",400);
    check(users.some(x=>x.id===p.vp&&!x.disabled&&x.role==="VP"));
@@ -68,7 +195,7 @@ async function updateTeam(store,user,p){
      person.passwordHash=(await derive(p.password,person.salt,64)).toString("hex");
      person.version=randomUUID();
    }
-   Object.assign(person,{email,name:clean(p.name,75),vp:p.vp});
+   Object.assign(person,{email,name:clean(p.name,75),...position(store,p,person)});
  }else if(p.action==="createMember"){
    check(admin);
    const name=clean(p.name,75),email=clean(p.email,180).toLowerCase();
@@ -77,14 +204,16 @@ async function updateTeam(store,user,p){
    check(typeof p.password==="string"&&p.password.trim().length>=12&&p.password.length<=128,"Use a password of 12 to 128 characters.",400);
    const salt=randomBytes(24).toString("hex");
    const passwordHash=(await derive(p.password,salt,64)).toString("hex");
-   db.members.push({id:randomUUID(),name,email,role:"Member",vp:p.vp,salt,passwordHash});
+   db.members.push({id:randomUUID(),name,email,...position(store,p),salt,passwordHash});
  }else if(["removeUser","restoreUser","transfer"].includes(p.action)){
    check(admin&&person&&person.role!=="Admin");
    if(p.action==="transfer"){
-     check(person.role==="Member"&&users.some(x=>x.id===p.vp&&!x.disabled&&x.role==="VP"));
-     person.vp=p.vp;
-   }else if(person.role==="Member"){
+     check(junior(person)&&users.some(x=>x.id===p.vp&&!x.disabled&&x.role==="VP"));
+     Object.assign(person,position(store,p,person));
+   }else if(junior(person)){
      check(p.action==="removeUser");
+     check(!db.members.some(x=>x.leader===person.id),"Move this leader’s members before deleting their account.",409);
+     db.assignments=db.assignments.filter(x=>x.person!==person.id);
      db.members=db.members.filter(x=>x.id!==person.id);
      db.tasks=db.tasks.filter(x=>x.person!==person.id);
    }else{
@@ -94,12 +223,12 @@ async function updateTeam(store,user,p){
      if(p.action==="removeUser")db.blocked.push(person.id);
    }
  }else if(p.action==="assignTask"){
-   check((admin||user.role==="VP")&&person?.role==="Member"&&visible(user,person));
+   check((admin||user.role==="VP"||user.role==="Team leader"&&user.id!==person?.id)&&junior(person)&&visible(user,person));
    check(/^\d{4}-\d{2}-\d{2}$/.test(p.due)&&Number.isFinite(Date.parse(p.due)),"Choose a due date.",400);
    db.tasks.unshift({id:randomUUID(),person:person.id,title:clean(p.title,180),due:p.due,by:user.name,status:"To do",updates:[]});
  }else{
    const task=db.tasks.find(t=>t.id===p.task);
-   check(task&&person?.role==="Member"&&task.person===person.id&&visible(user,person));
+   check(task&&junior(person)&&task.person===person.id&&visible(user,person));
    check(["To do","In progress","Done"].includes(p.status),"Choose a status.",400);
    check(task.updates.length===p.revision,"This task changed. Refresh and try again.",409);
    if(p.action==="manageTask"){
@@ -149,33 +278,18 @@ module.exports = async function handler(req,res) {
       const password=String(payload.password||"");
       if(password.length>256)return fail(400,"Password too long.");
       user=store.users.find(entry=>entry.email===email&&!entry.disabled);
-      const auth=user?.role==="Admin"?JSON.parse(process.env.BCX_ADMIN_AUTH):user?.role==="Member"?user:config;
+      const auth=user?.role==="Admin"?JSON.parse(process.env.BCX_ADMIN_AUTH):junior(user)?user:(store.db.vpAuth[user?.id]||config);
       const hash=await derive(password,auth.salt,64);
       if(!timingSafeEqual(hash,Buffer.from(auth.passwordHash,"hex"))||!user)return fail(401,"Check your email and password.");
     }
     if(!user)return fail(401,"Sign in to access the team workspace.");
     const action=login?"read":payload.action;
-    if(["editMember","manageTask","createMember","removeUser","restoreUser","transfer","assignTask","updateTask"].includes(action)){
+    if(["resetVP","editMember","manageTask","createMember","removeUser","restoreUser","transfer","assignTask","updateTask"].includes(action)){
       await updateTeam(store,user,payload);
       return res.json({data:{saved:true}});
     }
-    if(!["read","save","contact"].includes(action))return fail(400,"Unknown action.");
-    let body;
-    if(user.role==="Member"){
-      check(action==="read");
-      body={data:{partners:[],activities:[],targets:[]}};
-    }else{
-      if(action==="contact")check(user.role==="VP","The assigned VP records outreach.");
-      if(action==="save"){
-        check(["partners","targets"].includes(payload.kind));
-        if(payload.kind==="targets")check(["Admin","LCP"].includes(user.role));
-      }
-      const request=action==="read"?{action,key:user.key}:{...payload,key:user.key};
-      const result=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(request),signal:AbortSignal.timeout(50000)});
-      body=await result.json();
-      if(body.error)return fail(400,body.error);
-    }
-    if(action==="read")Object.assign(body.data,{member:user.name,role:user.role,team:teamView(store,user)});
+    if(!["read","save","contact","delegate"].includes(action))return fail(400,"Unknown action.");
+    const body={data:await operate(store,user,login?{action:"read"}:payload,endpoint,config)};
     if(login){
       const value=user.id+"."+(Date.now()+ttl*1000);
       cookie(res,value+"."+signature(config,value+"."+(user.version||"1")),ttl);

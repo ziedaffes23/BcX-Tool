@@ -1,0 +1,82 @@
+const assert=require('node:assert/strict'),crypto=require("node:crypto");
+const path=require("node:path");
+const dir=path.resolve(__dirname,"..");
+const lib=require.resolve("@vercel/blob",{paths:[dir]});
+let value=null,version=0;
+require.cache[lib]={exports:{
+ get:async()=>value?{stream:value,blob:{etag:version}}:null,
+ put:async(_,v,opt)=>{assert.equal(opt.access,"private");assert.equal(opt.ifMatch,version||undefined);value=v;version++}
+}};
+const handler=require(dir+"/api/crm.js");
+const auth=p=>({salt:"salt",passwordHash:crypto.scryptSync(p,"salt",64).toString("hex")});
+process.env.BCX_TEAM_AUTH=JSON.stringify({...auth("group"),secret:"dummy",users:["adem.bahri","fatmaguermazi","affes.zied","abderrahmen.louhichi"].map(email=>({email:email+"@aiesec.net",key:"mock"}))});
+process.env.BCX_ADMIN_AUTH=JSON.stringify(auth("private"));
+process.env.BCX_SCRIPT_URL="mock";
+global.fetch=async()=>({json:async()=>({data:{member:"dummy",partners:[{ID:"test"}],targets:[],activities:[]}})});
+async function run(cookie,action,p={},code=200){
+ let status=200,data,session;
+ await handler({method:"POST",headers:{cookie,"content-type":"application/json"},body:{action,...p}},{
+ setHeader:(k,v)=>{if(k==="Set-Cookie")session=v.split(";")[0]},status(s){status=s;return this},json(d){data=d}
+ });
+ assert.equal(status,code,action+" "+data.error+" "+status);
+ return session||data.data;
+}
+const login=(name,password="group",code)=>run("","login",{email:name+"@aiesec.net",password},code);
+const book={partners:[
+ {ID:"A",Name:"Alpha",Owner:"Adem Bahri",Email:"alpha@example.invalid","Funnel Stage":"LEAD"},
+ {ID:"B",Name:"Beta",Owner:"Fatma Guermazi","Funnel Stage":"LEAD"}],targets:[],activities:[]};
+global.fetch=async(endpoint,options)=>{
+ const p=JSON.parse(options.body);
+ const r=book.partners.find(x=>x.ID===p.partnerId);
+ if(p.action==="contact"){
+   assert.equal(r.Owner,p.owner);
+   if(!book.activities.some(x=>x["Event ID"]===p.id))book.activities.push({"Event ID":p.id,"Partner ID":r.ID,Partner:r.Name,"Responsible VP":r.Owner,Actor:r.Owner,Type:p.type,Output:p.output,Delivery:p.type==="Email"?"Sent":"Recorded"});
+   r["Funnel Stage"]="CONTACTED";
+ }
+ return {json:async()=>({data:p.action==="read"?structuredClone(book):{saved:true}})};
+};
+(async()=>{
+ const z=await login("affes.zied","private"),v=await login("adem.bahri"),other=await login("fatmaguermazi");
+ const add=async(name,role,leader,vp="u0")=>{
+   const password="private-pass-123";
+   await run(z,"createMember",{name,email:name+"@aiesec.net",role,leader,vp,password});
+   const session=await login(name,password);
+   const {team}=await run(session,"read");
+   return {id:team.self,session};
+ };
+ const tl=await add("lead","Team leader"),m=await add("junior","Member",tl.id),peer=await add("other","Member"),external=await add("external","Member","","u1");
+ await run(z,"removeUser",{person:tl.id},409);
+ const grant=(actor,person,previous="",code=200)=>run(actor,"delegate",{person,previous,partnerId:"A"},code);
+ await grant(other,external.id,"",403);
+ await grant(v,external.id,"",403);
+ await grant(tl.session,m.id,"",403);
+ await grant(v,tl.id);
+ assert.equal((await run(tl.session,"read")).partners.length,1);
+ await grant(tl.session,peer.id,tl.id,403);
+ await grant(tl.session,m.id,tl.id);
+ assert.equal((await run(peer.session,"read")).partners.length,0);
+ assert.equal((await run(tl.session,"read")).team.people.length,2);
+ const p={id:"activity-test-001",partnerId:"A",type:"Cold call",output:"Waiting",outcome:"Call back",owner:"Fake",Actor:"Fake"};
+ await run(peer.session,"contact",p,403);
+ await run(tl.session,"contact",p,403);
+ await run(m.session,"contact",p);
+ await run(m.session,"contact",p);
+ assert.equal(book.activities.length,1);
+ await run(m.session,"contact",{...p,id:"activity-test-002",type:"Email",subject:"Test",to:"alpha@example.invalid"});
+ assert.match(book.activities[1].Output,/junior@aiesec.net/);
+ for(const actor of [m.session,tl.session,v,z]){
+   const {activities}=await run(actor,"read");
+   assert.equal(activities.length,2);
+   assert(activities.every(a=>a.Actor==="junior"&&a.actorId===m.id&&a["Responsible VP"]==="Adem Bahri"));
+ }
+ await grant(v,peer.id,m.id);
+ await run(m.session,"contact",p,403);
+ assert.equal((await run(m.session,"read")).partners.length,0);
+ await run(v,"resetVP",{person:"u0",password:"new-pass-123"},403);
+ await run(z,"resetVP",{person:"u0",password:"new-pass-123"});
+ await run(v,"read",{},401);
+ await login("adem.bahri","group",401);
+ await login("adem.bahri","new-pass-123");
+ await login("fatmaguermazi");
+ console.log("PASS: VP, leader, member delegation, separation, call/email attribution, reassignments, password changes and session revocation");
+})();
