@@ -836,3 +836,33 @@ body,#login{background:radial-gradient(ellipse at 12% 0%,#39445a,transparent 72%
 
 .cover img.bd{filter:contrast(1.08)}
 #form .planning{overflow-wrap:anywhere}.planning .buttons{margin-top:12px}
+/* Signed-in home */
+.startLine{margin:0 0 24px;gap:10px}
+.startLine h1{font-size:clamp(24px,2.1vw,36px);letter-spacing:-.045em;font-weight:450;color:#d5dfef;overflow-wrap:anywhere}
+.startLine strong{color:white}
+.startGrid{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(300px,1fr);gap:22px}
+.homeRows{min-width:0;padding:24px;border-radius:26px}
+.homeRows h2{font-size:19px;letter-spacing:-.5px}
+.homeRows p{color:var(--muted);margin:12px 0}
+.homeRows>button,.unitRow{width:100%;display:flex;flex-wrap:wrap;justify-content:start;align-items:center;text-align:left;gap:10px;padding:16px 2px;border:none;border-top:1px solid var(--line);background:none;border-radius:0;overflow-wrap:anywhere}
+.homeRows>button:hover{color:#ffb9af}
+.homeRows span{color:var(--muted);font-weight:500}
+.homeRows small,.unitRow span{margin-left:auto}
+.unitRow img,.unitRow img.bd{width:34px;height:34px;object-fit:contain;background:white;mix-blend-mode:normal;border-radius:10px;padding:4px}
+.welcomeHero .unitBadge{display:inline-flex;align-items:center;gap:10px;background:#ffffffd9;color:#251f2d;border-radius:25px;padding:4px 16px 4px 5px;max-width:100%}
+.unitBadge img{width:40px;height:40px;object-fit:contain;padding:3px;border-radius:50%}
+.unitBadge img.bd{padding:0;mix-blend-mode:multiply}
+.unitBadge img.im{background:#101010;object-fit:cover;border-radius:16px;width:55px;padding:0}
+.unitBadge b,.unitBadge em{display:block;line-height:1.5}
+.unitBadge b{font-size:14px;font-weight:800}
+.unitBadge em{font-size:9px;letter-spacing:1px;font-weight:750;color:#ae2420;font-style:normal}
+@media(max-width:1000px){.startGrid{grid-template-columns:1fr;gap:15px}}
+@media(min-width:841px) and (max-width:1000px){.welcome .shortlist{grid-template-columns:repeat(3,1fr);grid-template-rows:auto}}
+@media(max-width:590px){
+ .startLine h1{font-size:20px}.startLine>button{flex-shrink:0;padding:9px;font-size:11px}
+ .homeRows{padding:16px}.homeRows h2{font-size:16px}
+ .welcomeHero .unitBadge{padding:4px 9px 4px 4px;gap:5px}
+ .unitBadge img{width:29px;height:29px}.unitBadge img.im{width:40px}
+ .unitBadge b{font-size:10px}.unitBadge em{font-size:7px;letter-spacing:.4px}
+ .welcomeHero .oct{width:56%;right:-6%}
+}

@@ -398,6 +398,45 @@ function orbitPanel(items){
  return `<button class="orbitPanel" data-action="view" data-id="3"><div class="orb"><div><small>Last ${period} days</small><strong>${items.length}</strong><span>Activities</span></div></div><div class="orbKeys">${nums.map(([symbol,label,n])=>`<span><i>${icon(symbol)}</i>${n}<small>${label}</small></span>`).join("")}</div></button>`;
 }
 
+function welcomeIdentity(){
+ const first=(member||"").trim().split(/\s+/)[0];
+ const vp=fieldTeam()?state.team.manager:member;
+ const dept=baseTargets.find(t=>t["Department owner"]===vp)?.Department;
+ const unit=state.role==="Admin"?"IM":state.role==="LCP"?"LC Thyna":dept||"LC Thyna";
+ return {first,unit,vp};
+}
+function welcomePage(){
+ const {first}=welcomeIdentity();
+ const lcp=state.role==="LCP",manager=state.role==="VP",lead=state.role==="Team leader";
+ const rows=state.partners.filter(r=>r.ID&&(lcp||!manager||r.Owner===member));
+ const targets=rows.filter(r=>!funnel(r)),open=rows.filter(r=>funnel(r));
+ const follow=rows.filter(due).sort((a,b)=>a["Next follow-up"].localeCompare(b["Next follow-up"]));
+ const late=follow.filter(isOverdue).length;
+ const tasks=state.team.tasks.filter(t=>t.status!=="Done");
+ const meetings=myMeetings();
+ const cards=[["Target list",fieldTeam()&&!lead?"My targets":"Target list",targets],["Sales funnel","In the funnel",open],["Follow-ups","Follow-ups",follow]];
+ const primary=lcp||manager?btn("Performance","view",4):btn(lead?"My team":"My tasks","view",5);
+ const scope=lcp?"LC overview":manager?"Your department":lead?"Your team":"Assigned to you";
+ const next=follow.slice(0,4).map(r=>`<button data-action="detail" data-id="${esc(r.ID)}"><strong>${esc(r.Name)}</strong><span>${esc(r.delegateName||r.Owner)}</span><small>${isOverdue(r)?"Overdue · ":""}${esc(r["Next follow-up"])}</small></button>`).join("");
+ const list=lcp?baseTargets.map(t=>`<div class="unitRow">${badgeArt(t.Department)}<strong>${esc(t.Department)}</strong><span>${esc(t["Department owner"])}</span></div>`).join(""):meetings.slice(0,3).map(e=>`<button data-action="calendar"><strong>${esc(e.title)}</strong><span>${esc(localMeetingTime(e))}</span></button>`).join("");
+ return `<div class="welcome">
+ <div class="split startLine"><h1>Welcome back, <strong>${esc(first)}</strong></h1>${lcp?btn("Performance","view",4):btn("My calendar","calendar")}</div>
+ <div class="startGrid">
+ ${welcomeBanner(lcp?"LC-wide partnership performance.":targets.length+" "+(targets.length===1?"target":"targets")+" awaiting first contact.",primary)}
+ <div class="shortlist">${cards.map(([key,label,data],i)=>`<button data-action="homeList" data-id="${i}"><i>${icon(key)}</i><span>${label}</span><b>${data.length}</b>${icon("detail")}</button>`).join("")}</div>
+ <section class="surface homeRows"><div class="split"><h2>Next follow-ups</h2>${btn("View all","homeList",2)}</div><p>${scope} · ${late} overdue</p>${next||'<p class="sub">No upcoming follow-ups.</p>'}</section>
+ <section class="surface homeRows"><div class="split"><h2>${lcp?"Departments":"My meetings"}</h2>${lcp?"":btn("Calendar","calendar")}</div>${list||'<p class="sub">No upcoming meetings.</p>'}
+ ${fieldTeam()?btn(tasks.length+" open tasks","view",5):manager?btn("Department performance","view",4):""}</section>
+ </div></div>`;
+}
+function welcomeBanner(message,action){
+ const {unit}=welcomeIdentity();
+ const logo=unit==="IM"?'<img src="im.png" alt="" class="im">':unit==="LC Thyna"?'<img src="lc-thyna.png" alt="">':badgeArt(unit);
+ const role=state.role==="Admin"||state.role==="VP"?"LCVP":state.role;
+ return `<section class="hero welcomeHero"><div><div class="unitBadge">${logo}<span><b>${esc(unit)} · ${esc(role)}</b><em>LC THYNA &nbsp; · &nbsp; 27.28</em></span></div><h2>BcX Connect</h2><p>${esc(message)}</p>${action}</div>${mascot()}</section>`;
+}
+
+
 function overview(){
  const rows=state.partners.filter(r=>r.ID);
  const {people,tasks}=state.team;
@@ -430,9 +469,9 @@ function overview(){
  const stats=[["Target list","All partners",rows.length,"allPartners",""],["Sales funnel","Open deals",active.length,"openDeals",""],["Signed","Signed",signed,"metric","3"],["Members","Members",members.length,"view","5"]];
  const feed=[...tasks.flatMap(t=>t.updates.map(u=>({at:u.at,name:u.by,label:u.status+" · "+t.title,action:"manage",id:t.id}))),...state.activities.filter(valid).map(e=>({at:e["Recorded at"],name:e.Actor||e["Responsible VP"],label:e.Type+" · "+e.Partner,action:"detail",id:e["Partner ID"]}))].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,6);
  return `<div class="overview">
- <div class="salute"><h1>Welcome back, <strong>Zied</strong></h1><div class="buttons">${btn("Refresh","refresh")}${btn("Manage goals","goals","","primary")}</div></div>
+ <div class="salute"><h1>Welcome back, <strong>${esc(welcomeIdentity().first)}</strong></h1><div class="buttons">${btn("Refresh","refresh")}${btn("Manage goals","goals","","primary")}</div></div>
  <div class="hub">
- <section class="hero"><div><small>LC THYNA &nbsp; · &nbsp; 27.28</small><h2>BcX Connect</h2><p>${missing.length?missing.length+" department "+(missing.length===1?"goal needs":"goals need")+" a target.":signed+" of "+quota+" partnerships signed."}</p>${btn("Performance","view",4)}</div>${mascot()}</section>
+ ${welcomeBanner(missing.length?missing.length+" department "+(missing.length===1?"goal needs":"goals need")+" a target.":signed+" of "+quota+" partnerships signed.",btn("Performance","view",4))}
  <div class="shortlist">${stats.slice(0,3).map(([key,label,value,action,id])=>`<button data-action="${action}" data-id="${id}"><i>${icon(key)}</i><span>${label}</span><b>${value}</b>${icon("detail")}</button>`).join("")}</div>
  <section class="departments"><div class="split"><h2>Departments</h2>${btn("All members · "+members.length,"view",5,"quiet")}</div><div class="covers">${state.targets.filter(t=>t.Department).map((t,i)=>`<button class="cover" data-action="reviewVP" data-id="${esc(t["Department owner"])}">${badgeArt(t.Department)}<span>${esc(t.Department)}<small>${esc(t["Department owner"])}</small></span></button>`).join("")}</div></section>
  <section class="orbitBlock"><div class="split"><h2>Team activity</h2>${btn("Log","view",3,"quiet")}</div>${orbitPanel(report.items)}</section>
@@ -466,11 +505,12 @@ function render(){
  }
 
  const tabs=fieldTeam()?[0,1,2,3,5]:state.role==="Admin"?[7,4,0,1,2,3,5,6]:state.role==="VP"?[0,1,2,3,4,5]:[0,1,2,3,4];
+ if(live&&!tabs.includes(7))tabs.unshift(7);
  if(!tabs.includes(view)){view=tabs[0];$("crumb").textContent=views[view];}
  document.querySelector("nav").innerHTML=tabs.map(i=>(i===0?'<small>Pipeline</small>':i===5&&tabs.length>1?'<small>Team</small>':"")+btn(fieldTeam()&&i===0?"My targets":state.role==="Member"&&i===5?"My tasks":views[i],"view",i,view===i?"active":"")).join("");
  $("content").dataset.view=view;
  $("syncStatus").textContent=live?state.role==="Admin"?"Google Sheets connected":"": "Device only";
- if(view===7){$("content").innerHTML=overview();return;}
+ if(view===7){$("content").innerHTML=state.role==="Admin"?overview():welcomePage();return;}
  if(view>=5){
    const title=view===6?"Users":state.role==="Member"?"My tasks":state.role==="Team leader"?"My team":"Members";
    $("content").innerHTML=`<div class="head"><div><p class="kicker">${view===6?"Administration":"Team workspace"}</p><h1>${title}</h1></div>${state.role==="Admin"?btn("Add user","createMember","","primary"):""}</div>${view===6?userPage():teamPage()}`;
@@ -631,6 +671,7 @@ document.addEventListener("click",async e=>{
  case "jump":$("dialog").close();switchView(+id);break;
  case "pan":document.querySelector(".board").scrollBy({left:Number(id)*(document.querySelector(".lane").offsetWidth+12),behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});break;
  case "layout":layout=id;page=0;render();break;
+ case "homeList":switchView(+id);if(state.role==="VP"){owner=member;render();}window.scrollTo(0,0);break;
  case "view":switchView(+id);window.scrollTo(0,0);break;
  case "metric":
    if(id==="3"){switchView(1);stage="CONTRACT_SIGNED";render();}
@@ -692,7 +733,7 @@ $("signin").onsubmit=async e=>{
  try{
    await signIn($("email").value.trim(),$("password").value);
    $("password").value="";
-   switchView(fieldTeam()?0:state.role==="Admin"?7:state.role==="LCP"?4:0);
+   switchView(7);
  }catch(error){$("loginError").textContent=error.message;}
  finally{button.disabled=false;button.textContent="Sign in ↗";}
 };
@@ -708,7 +749,7 @@ if(!window.BCX_LOCAL){
  button.disabled=true;
  remote("read").then(next=>{
    member=next.member;state=next;live=true;
-   switchView(fieldTeam()?0:state.role==="Admin"?7:state.role==="LCP"?4:0);
+   switchView(7);
  }).catch(error=>{if(error.status!==401&&location.protocol!=="file:")$("loginError").textContent="Unable to restore your session. Sign in to reconnect.";})
  .finally(()=>{button.disabled=false;});
 }
