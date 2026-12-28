@@ -394,11 +394,11 @@ async function googleUser(req,credential,audience,users){
      algorithms:["RS256"],issuer:["https://accounts.google.com","accounts.google.com"],audience,
      requiredClaims:["email","sub","exp","iat","nonce"],maxTokenAge:"10m",clockTolerance:5
    })).payload;
- }catch{check(false,"Google sign-in could not be verified. Try again or use your password.",401);}
+ }catch{check(false,"Google sign-in could not be verified. Try again with your AIESEC account.",401);}
  const email=String(claims.email).toLowerCase();
  check(claims.nonce===nonce&&claims.email_verified===true&&(!claims.azp||claims.azp===audience)&&
    claims.hd==="aiesec.net"&&email.endsWith("@aiesec.net"),
-   "Use your verified team Google account or sign in with your password.",401);
+   "Use your verified AIESEC Google account.",401);
  const account=users.find(x=>x.email===email&&!x.disabled);
  check(account,"This account does not have active BcX access. Contact Zied.",403);
  return account;
@@ -542,7 +542,7 @@ module.exports = async function handler(req,res) {
       return res.json({data:await teamResult()});
     }
     if(!["read","save","contact","delegate"].includes(action))return fail(400,"Unknown action.");
-    const body={data:await operate(store,user,login?{action:"read"}:payload,endpoint,config)};
+    const body={data:googleLogin&&payload.sessionOnly===true?{authenticated:true}:await operate(store,user,login?{action:"read"}:payload,endpoint,config)};
     if(login){
       const value=user.id+"."+(Date.now()+ttl*1000);
       if(googleLogin)res.setHeader("Set-Cookie",[nonceCookie(""),cookieName+"="+value+"."+signature(config,value+"."+sessionVersion(user))+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+ttl]);

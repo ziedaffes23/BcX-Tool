@@ -723,7 +723,7 @@ async function initGoogle(){
    start.disabled=true;
    $("loginError").textContent="Connecting to Google…";
    try{
-     const {clientId,nonce}=await remote("googleConfig");
+     const {clientId,nonce}=await remote("googleConfig",{},AbortSignal.timeout(15000));
      if(!clientId||!nonce)throw Error("Google sign-in is unavailable. Refresh or contact Zied.");
      const state=crypto.randomUUID();
      sessionStorage.setItem("bcx.signin",state);
@@ -733,21 +733,48 @@ async function initGoogle(){
  };
 }
 window.addEventListener("pageshow",e=>{if(e.persisted&&!live)location.reload()});
-async function restoreAccount(){
+async function openWorkspace(){
+ const status=$("loginError"),slot=$("googleButton"),admin=$("submitLogin");
  const params=new URLSearchParams(location.hash.slice(1));
- if(!params.has("id_token")&&!params.has("error"))return remote("read");
- history.replaceState(null,"","/");
- const expected=sessionStorage.getItem("bcx.signin");
- sessionStorage.removeItem("bcx.signin");
- if(!expected||params.get("state")!==expected)throw Error("Google sign-in expired. Try again.");
- if(!params.get("id_token"))throw Error("Google sign-in was cancelled or denied. Try again.");
- $("loginError").textContent="Checking team access…";
- const account=await remote("googleLogin",{credential:params.get("id_token")});
- $("loginError").textContent="";
- return account;
+ const callback=params.has("id_token")||params.has("error");
+ admin.disabled=true;
+ slot.replaceChildren();
+ status.style.color="#d5d9e6";
+ let checking=callback;
+ try{
+   if(callback){
+     history.replaceState(null,"","/");
+     const expected=sessionStorage.getItem("bcx.signin");
+     sessionStorage.removeItem("bcx.signin");
+     if(!expected||params.get("state")!==expected)throw Error("Google sign-in expired. Try again.");
+     if(!params.get("id_token"))throw Error("Google sign-in was cancelled or denied. Try again.");
+     status.textContent="Verifying your AIESEC account…";
+     const session=await remote("googleLogin",{credential:params.get("id_token"),sessionOnly:true},AbortSignal.timeout(18000));
+     if(!session.authenticated)throw Error("Refresh and sign in again.");
+     checking=false;
+   }
+   status.textContent=callback?"Signed in. Loading your dashboard…":"Opening your workspace…";
+   const slow=setTimeout(()=>{status.textContent="Still loading your dashboard. You can stay on this page."},6500);
+   let next;
+   try{next=await remote("read",{},AbortSignal.timeout(30000));}finally{clearTimeout(slow)}
+   member=next.member;state=next;live=true;
+   status.textContent="";
+   switchView(7);
+ }catch(error){
+   live=false;
+   render();
+   status.style.color="";
+   status.textContent=error.status===401&&!callback?"":error.name==="TimeoutError"?
+      (checking?"Google verification timed out. Sign in again.":"Dashboard loading timed out. Retry without signing in again."):error.message;
+   if(!checking&&error.status!==401){
+     const retry=document.createElement("button");
+     retry.type="button";retry.textContent="Retry dashboard";retry.onclick=openWorkspace;
+     slot.replaceChildren(retry);
+   }
+ }finally{admin.disabled=false}
 }
 async function googleSetup(){
- const {clientId}=await remote("googleConfig");
+ const {clientId}=await remote("googleConfig",{},AbortSignal.timeout(15000));
  modal("Google sign-in",`<p>Only active team accounts can sign in. Use a Web application client from <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Google Auth Platform</a>.</p>
  <p>Authorized redirect URLs (include the final slash)</p><p>https://bcx-connect-thyna.vercel.app/<br>https://bcx-partner-desk.vercel.app/</p>
  ${field("clientId",clientId,"text","Public Google client ID")}
@@ -892,16 +919,7 @@ document.addEventListener("keydown",e=>{
 });
 $("orbit").innerHTML=mascot();
 render();
-if(!window.BCX_LOCAL){
- const button=$("submitLogin");
- button.disabled=true;
- restoreAccount().then(next=>{
-   member=next.member;state=next;live=true;
-   switchView(7);
- }).catch(error=>{if(error.status!==401||$("loginError").textContent)$("loginError").textContent=error.message;;})
- .finally(()=>{button.disabled=false;if(!live)initGoogle();});
-}
-
+if(!window.BCX_LOCAL)openWorkspace();
 
 let refreshing=false;
 async function checkForTeamChanges(){

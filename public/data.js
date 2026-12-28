@@ -9,10 +9,10 @@ function localState(){
  return JSON.parse(localStorage.getItem(storageKey)||"null")||blank;
 }
 let state=localState();
-async function remote(action,data={}){
+async function remote(action,data={},signal){
   const request={action,...data};
   if(window.BCX_BOUND)return new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(no).crmRequest(request));
-  const response=await fetch("/api/crm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(request)});
+  const response=await fetch("/api/crm",{signal,method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(request)});
   if(!response.headers.get("Content-Type")?.includes("json"))throw Error("The workspace is unavailable. Try again shortly.");
   const result=await response.json();
   if(!response.ok||result.error){

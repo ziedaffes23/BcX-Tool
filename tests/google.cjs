@@ -105,6 +105,12 @@ const login=(name,password="group",code)=>run("","login",{email:name+"@aiesec.ne
  await run(challenge,"googleLogin",proof,403);
  await run(account,"read",{},401);
  const credential=await token();
+ const originalFetch=global.fetch;
+ global.fetch=async()=>{throw Error("Workbook unavailable")};
+ const fast=await run(challenge,"googleLogin",{credential,sessionOnly:true});
+ global.fetch=originalFetch;
+ assert.equal((await run(fast,"read")).role,"VP");
+ console.log("PASS Google session opens independently of workbook availability");
  const session=await run(challenge,"googleLogin",{credential,role:"Admin"});
  assert.equal((await run(session,"read")).role,"VP");
  for(const overrides of [{aud:"other"},{email_verified:false},{iss:"other"},{nonce:"other"},{hd:"wrong"},{exp:1}])
