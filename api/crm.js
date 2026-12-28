@@ -31,6 +31,13 @@ async function directory(config){
    const id="u"+i;
    return {...u,id,name,role,disabled:db.blocked.includes(id),version:db.versions[id]||"1"};
  });
+ for(const u of db.leadership||[]){
+   if(u.department)continue;
+   if(u.role==="LCP"){u.department="LCP";continue}
+   const department={"Adem Bahri":"iGT","Fatma Guermazi":"iGV","Abderrahmen Bouderbala":"BD&EwA"}[u.name];
+   check(department,"Officer role unavailable.",503);
+   Object.assign(u,{department,activity:true,performance:true,teamAccess:true});
+ }
  const users=seats.filter(x=>x.role==="Admin"||!db.leadership).concat((db.leadership||[]).map(x=>({...x,key:seats.find(v=>v.role==="Admin")?.key})),db.members,db.viewers);
  return {users,db,original,etag:result?.blob.etag};
 }
