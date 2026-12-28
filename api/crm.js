@@ -26,11 +26,12 @@ async function directory(config){
  const db=result?await new Response(result.stream).json():{members:[],blocked:[],tasks:[],versions:{}};
  const original=JSON.stringify(db);
  db.assignments??=[];db.actors??={};db.vpAuth??={};db.viewers??=[];
- const users=config.users.map((u,i)=>{
+ const seats=config.users.map((u,i)=>{
    const [name,role]=staff[u.email.split("@")[0]];
    const id="u"+i;
    return {...u,id,name,role,disabled:db.blocked.includes(id),version:db.versions[id]||"1"};
- }).concat(db.members,db.viewers);
+ });
+ const users=seats.filter(x=>x.role==="Admin"||!db.leadership).concat((db.leadership||[]).map(x=>({...x,key:seats.find(v=>v.id===x.slot)?.key})),db.members,db.viewers);
  return {users,db,original,etag:result?.blob.etag};
 }
 async function persist({db,etag,original}){
@@ -146,7 +147,9 @@ function accessChange(store,user,p){
    check(!!person.disabled!==p.disabled,"Access already changed. Refresh the list.",409);
    person.disabled=p.disabled;
    person.version=randomUUID();
-   if(!junior(person)&&person.role!=="Viewer"){
+   if(person.slot){
+     Object.assign(db.leadership.find(x=>x.id===person.id),{disabled:p.disabled,version:person.version});
+   }else if(!junior(person)&&person.role!=="Viewer"){
      db.blocked=db.blocked.filter(id=>id!==person.id);
      if(p.disabled)db.blocked.push(person.id);
      db.versions[person.id]=person.version;
@@ -186,7 +189,7 @@ async function dashboardRows(endpoint,reader,p){
 async function operate(store,user,p,endpoint,config){
  if(user.role==="Viewer"){
    check(p.action==="read");
-   const reader=store.users.find(u=>u.role==="LCP");
+   const reader=store.users.find(u=>u.role==="LCP")||store.users.find(u=>u.role==="Admin");
    check(reader,"Reporting is unavailable.",503);
    return viewerData(store,user,await dashboardRows(endpoint,reader,p));
  }
@@ -527,6 +530,36 @@ module.exports = async function handler(req,res) {
       return res.json({data:{key:calendarKey(config,user,store)}});
     }
     const action=login?"read":payload.action;
+    if(action==="clearRevokedRoster"){
+      check(user.role==="Admin"&&!store.db.leadership);
+      const others=store.users.filter(x=>x.role!=="Admin");
+      check(others.length===5&&others.every(x=>x.disabled)&&JSON.stringify(others.map(x=>x.id).sort())===JSON.stringify(payload.ids),"Roster changed.",409);
+      const db=store.db;
+      for(const actor of Object.values(db.actors)){
+        if(others.some(x=>x.id===actor.id)){
+          if(actor.invite==="pending")actor.invite="cancelled";
+          delete actor.invitee;
+        }
+      }
+      Object.assign(db,{leadership:[],members:[],viewers:[],blocked:[],tasks:[],assignments:[],vpAuth:{},versions:{[user.id]:user.version},revisions:{[user.id]:db.revisions?.[user.id]||""}});
+      await persist(store);
+      return res.json({data:{removed:others.length}});
+    }
+    if(action==="newOfficer"){
+      check(user.role==="Admin"&&store.db.leadership&&store.db.googleClientId);
+      const i=config.users.findIndex(u=>staff[u.email.split("@")[0]]?.[0]===payload.seat);
+      check(i>=0);
+      const [name,role]=staff[config.users[i].email.split("@")[0]];
+      const email=clean(payload.email,180).toLowerCase();
+      check(role!=="Admin"&&!store.users.some(x=>x.slot==="u"+i||x.email===email)&&/^[a-z0-9._+-]+@aiesec[.]net$/.test(email),"Choose an available role and a unique AIESEC email.",400);
+      const officer={id:randomUUID(),slot:"u"+i,name,role,email,version:randomUUID()};
+      store.db.leadership.push(officer);
+      store.users.push(officer);
+      await persist(store);
+      let welcome="unconfirmed";
+      try{if((await workbook(endpoint,user,{action:"welcome",email})).sent)welcome="sent"}catch{}
+      return res.json({data:{saved:true,team:teamView(store,user),welcome}});
+    }
     const priorEmail=store.users.find(u=>u.id===payload.person)?.email;
     async function teamResult(){
       const data={saved:true,team:teamView(store,user)};
@@ -558,7 +591,7 @@ module.exports = async function handler(req,res) {
     if(["resetVP","editMember","manageTask","createMember","removeUser","restoreUser","transfer","assignTask","updateTask"].includes(action)){
       await updateTeam(store,user,payload);
       store.users=store.users.filter(p=>!junior(p)).concat(store.db.members);
-      for(const u of store.users)if(!junior(u)&&u.role!=="Viewer")u.disabled=store.db.blocked.includes(u.id);
+      for(const u of store.users)if(!u.slot&&!junior(u)&&u.role!=="Viewer")u.disabled=store.db.blocked.includes(u.id);
       return res.json({data:await teamResult()});
     }
     if(!["read","save","contact","delegate"].includes(action))return fail(400,"Unknown action.");

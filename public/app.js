@@ -401,6 +401,11 @@ function teamDialog(action,id){
    })};
    if(result.welcome)return ()=>{$("notice").textContent=result.welcome==="sent"?"Access granted. Welcome email sent.":"Access granted. Email not confirmed. Share https://bcx-connect-thyna.vercel.app/ directly."};
  };
+ if(action==="newOfficer"){
+   const available=[...PEOPLE,"Abderrahmen Louhichi"].filter(name=>!people.some(p=>["VP","LCP"].includes(p.role)&&p.name===name));
+   if(!available.length)return modal("Leadership","All leadership roles are occupied.");
+   return modal("Add partner VP or LCP",field("seat","",["",...available],"Workbook identity",true)+field("email","","email","AIESEC email",true)+"<p>Choose the matching officer. The account will use this name on partner records and receive a welcome email.</p>",v=>save(action,v),"Create account");
+ }
  if(action==="access")return modal((person.disabled?"Restore":"Revoke")+" access",`<p>${esc(person.name)} · ${esc(person.email)}</p><p>${person.disabled?"This account will receive a welcome email and can sign in again with Google.":"Access ends on the next request. All saved work stays in place."}${!person.disabled&&person.role==="VP"?" This also pauses their team's workspace until you restore access or transfer the team.":""}</p>`,()=>save("access",{person:id,disabled:!person.disabled}),person.disabled?"Restore access":"Revoke access");
  const identity=()=>field("name",person?.name||"","text","Full name",true)+field("email",person?.email||"","email","AIESEC email",true);
  if(action==="viewer"){
@@ -644,7 +649,7 @@ function render(){
  if(view===7){$("content").innerHTML=shortcuts()+(["Admin","LCP"].includes(state.role)?overview():welcomePage());return;}
  if(view>=5){
    const title=view===6?"Users":state.role==="Member"?"My tasks":state.role==="Team leader"?"My team":"Members";
-   $("content").innerHTML=`<div class="head"><div><p class="kicker">${view===6?"Administration":"Team workspace"}</p><h1>${title}</h1></div>${state.role==="Admin"?'<div class="buttons">'+(view===6?btn("Add read-only VP","viewer"):"")+btn("Add team member","createMember","","primary")+"</div>":""}</div>${view===6?userPage():teamPage()}`;
+   $("content").innerHTML=`<div class="head"><div><p class="kicker">${view===6?"Administration":"Team workspace"}</p><h1>${title}</h1></div>${state.role==="Admin"?'<div class="buttons">'+(view===6?btn("Add VP or LCP","newOfficer")+btn("Add read-only VP","viewer"):"")+btn("Add team member","createMember","","primary")+"</div>":""}</div>${view===6?userPage():teamPage()}`;
    return;
  }
  const label=[fieldTeam()?"Assigned to you · "+(state.team.leader||state.team.manager||"Team"): "Partners awaiting their first contact","Track every deal from contact to signature","Scheduled outreach by date","Conversations and outreach by the team","Conversions, department goals and VP activity"][view];
@@ -917,7 +922,7 @@ document.addEventListener("click",async e=>{
     break;
    }
    teamDialog(action,id);syncLeader();break;
- case "viewer":case "access":case "editMember":case "createMember":case "transfer":case "removeUser":case "restoreUser":case "task":case "progress":teamDialog(action,id);syncLeader();break;
+ case "newOfficer":case "viewer":case "access":case "editMember":case "createMember":case "transfer":case "removeUser":case "restoreUser":case "task":case "progress":teamDialog(action,id);syncLeader();break;
  case "close":$("dialog").close();break;
  case "pick":{focused=id;const pane=document.querySelector(".spotList"),pos=pane?.scrollTop;render();if(pos)document.querySelector(".spotList").scrollTop=pos;break;}
  case "mode":mode=id;render();break;
