@@ -25,12 +25,12 @@ async function directory(config){
  const result=await get(file,{access:"private",useCache:false});
  const db=result?await new Response(result.stream).json():{members:[],blocked:[],tasks:[],versions:{}};
  const original=JSON.stringify(db);
- db.assignments??=[];db.actors??={};db.vpAuth??={};
+ db.assignments??=[];db.actors??={};db.vpAuth??={};db.viewers??=[];
  const users=config.users.map((u,i)=>{
    const [name,role]=staff[u.email.split("@")[0]];
    const id="u"+i;
    return {...u,id,name,role,disabled:db.blocked.includes(id),version:db.versions[id]||"1"};
- }).concat(db.members);
+ }).concat(db.members,db.viewers);
  return {users,db,original,etag:result?.blob.etag};
 }
 async function persist({db,etag,original}){
@@ -64,7 +64,7 @@ function visible(user,p){
    user.role==="Team leader"&&p.vp===user.vp&&p.leader===user.id;
 }
 function teamView({users,db},user){
- const people=users.filter(p=>user.role==="LCP"?p.role==="VP"||junior(p):visible(user,p)).map(({id,name,email,role,vp,leader,disabled})=>({id,name,...(user.role==="LCP"?{}:{email}),role,vp,leader,disabled}));
+ const people=users.filter(p=>user.role==="LCP"?p.role==="VP"||junior(p):visible(user,p)).map(({id,name,email,role,vp,leader,disabled,departments,activity,details})=>({id,name,...(role==="Viewer"?{departments,activity,details}:{}),...(user.role==="LCP"?{}:{email}),role,vp,leader,disabled}));
  const tasks=db.tasks.filter(t=>people.some(p=>p.id===t.person));
  const manager=users.find(p=>p.id===user.vp);
  const leader=users.find(p=>p.id===user.leader);
@@ -76,7 +76,7 @@ function position(store,p,person){
  const leader=role==="Member"?p.leader||"":"";
  const vp=store.users.find(x=>x.id===p.vp&&x.role==="VP"&&!x.disabled);
  check(vp,"Choose an active VP.",400);
- if(leader)check(store.db.members.some(m=>m.role==="Team leader"&&m.id===leader&&m.vp===vp.id&&m!==person),"Choose a team leader under this VP.",400);
+ if(leader)check(store.db.members.some(m=>!m.disabled&&m.role==="Team leader"&&m.id===leader&&m.vp===vp.id&&m!==person),"Choose a team leader under this VP.",400);
  if(person&&person.role==="Team leader"&&(person.vp!==vp.id||role!==person.role)){
    check(!store.db.members.some(m=>m.leader===person.id),"Move this leader’s members first.",409);
  }
@@ -120,7 +120,56 @@ function milestone(p){
  if(p.outcome==="Meeting booked"||p.type.endsWith("Meeting")&&!["No answer","Wrong number","Call back"].includes(p.outcome))return "FIRST_MEETING";
  return "";
 }
+function viewerData(store,user,snapshot){
+ const rows=snapshot.partners.filter(r=>r.ID&&user.departments.includes(r.Department));
+ const summary=user.departments.map(unit=>{
+   const partners=rows.filter(r=>r.Department===unit);
+   const signed=partners.filter(r=>r["Funnel Stage"]==="CONTRACT_SIGNED").length;
+   const contacted=partners.filter(r=>r["Funnel Stage"]&&r["Funnel Stage"]!=="LEAD").length;
+   const goal=Number(snapshot.targets.find(t=>t.Department===unit)?.["Signed target"])||0;
+   return {unit,count:partners.length,contacted,signed,goal};
+ });
+ const names=new Map(rows.map(r=>[r.ID,r.Name]));
+ const partners=user.details?rows.map(r=>Object.fromEntries(["Name","Department","Owner","Funnel Stage","Next follow-up","City","Phone","Email","Priority"].map(k=>[k,r[k]]))):[];
+ const activities=user.activity?snapshot.activities.filter(e=>names.has(e["Partner ID"])).map(e=>{
+   const actor=store.db.actors[e["Event ID"]];
+   return {at:e["Recorded at"],actor:actor?.partner===e["Partner ID"]?actor.name:e["Responsible VP"],type:e.Type,outcome:e.Outcome,partner:user.details?names.get(e["Partner ID"]):undefined,unit:rows.find(r=>r.ID===e["Partner ID"]).Department};
+ }):[];
+ return {role:"Viewer",member:user.name,summary,details:user.details,activity:user.activity,partners,activities,targets:[],team:{people:[],tasks:[]}};
+}
+function accessChange(store,user,p){
+ const {db,users}=store;
+ check(user.role==="Admin");
+ const person=users.find(u=>u.id===p.person);
+ if(p.action==="access"){
+   check(person&&person.role!=="Admin"&&typeof p.disabled==="boolean");
+   check(!!person.disabled!==p.disabled,"Access already changed. Refresh the list.",409);
+   person.disabled=p.disabled;
+   person.version=randomUUID();
+   if(!junior(person)&&person.role!=="Viewer"){
+     db.blocked=db.blocked.filter(id=>id!==person.id);
+     if(p.disabled)db.blocked.push(person.id);
+     db.versions[person.id]=person.version;
+   }
+   return;
+ }
+ check(!p.person||person?.role==="Viewer");
+ const email=clean(p.email,180).toLowerCase();
+ check(db.googleClientId&&/^[^\s@]+@aiesec\.net$/.test(email)&&!users.some(x=>x!==person&&x.email===email),"Enter a unique @aiesec.net email.",400);
+ const departments=["iGT","iGV","BD&EwA"].filter(d=>Array.isArray(p.departments)&&p.departments.includes(d));
+ check(departments.length,"Select at least one department.",400);
+ const viewer={name:clean(p.name,75),email,role:"Viewer",departments,details:p.details===true,activity:p.activity===true,version:randomUUID()};
+ if(person)Object.assign(person,viewer);
+ else db.viewers.push({...viewer,id:randomUUID()});
+}
+
 async function operate(store,user,p,endpoint,config){
+ if(user.role==="Viewer"){
+   check(p.action==="read");
+   const reader=store.users.find(u=>u.role==="LCP");
+   check(reader,"Reporting is unavailable.",503);
+   return viewerData(store,user,await workbook(endpoint,reader,{action:"read"}));
+ }
  const juniorUser=junior(user);
  const owner=juniorUser?store.users.find(v=>v.id===user.vp&&v.role==="VP"&&!v.disabled):user;
  check(owner,"Your VP’s access is paused. Contact Zied.",403);
@@ -144,7 +193,7 @@ async function operate(store,user,p,endpoint,config){
    check(user.role==="Admin"||vp.id===owner.id&&(!juniorUser||current&&visible(user,current)));
    check((current?.id||"")===p.previous,"Assignment changed. Refresh before assigning.",409);
    const next=store.db.members.find(m=>m.id===p.person);
-   if(p.person)check(next&&next.vp===vp.id&&visible(user,next));
+   if(p.person)check(next&&!next.disabled&&next.vp===vp.id&&visible(user,next));
    else check(!juniorUser,"Return the partner to your own name or ask your VP.");
    store.db.assignments=store.db.assignments.filter(a=>a.partner!==r.ID);
    if(next)store.db.assignments.push({partner:r.ID,person:next.id,vp:vp.id,by:user.name,at:new Date().toISOString()});
@@ -238,9 +287,9 @@ async function updateTeam(store,user,p){
    const email=clean(p.email,180).toLowerCase();
    check(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&!users.some(x=>x!==person&&x.email===email),"Enter a unique email address.",400);
    check(users.some(x=>x.id===p.vp&&!x.disabled&&x.role==="VP"));
-   if(email!==person.email&&!person.passwordHash&&!p.password){
+   if(email!==person.email&&(!person.passwordHash||db.googleClientId)&&!p.password){
      check(db.googleClientId&&email.endsWith("@aiesec.net"),"Google-only accounts need an AIESEC email.",400);
-     person.version=randomUUID();
+     delete person.passwordHash;delete person.salt;person.version=randomUUID();
    }else if(email!==person.email||p.password){
      check(typeof p.password==="string"&&p.password.trim().length>=12&&p.password.length<=128,"Set a new password of 12 to 128 characters when changing the email.",400);
      person.salt=randomBytes(24).toString("hex");
@@ -263,7 +312,7 @@ async function updateTeam(store,user,p){
    }
    db.members.push(member);
  }else if(["removeUser","restoreUser","transfer"].includes(p.action)){
-   check(admin&&person&&person.role!=="Admin");
+   check(admin&&person&&person.role!=="Admin"&&person.role!=="Viewer");
    if(p.action==="transfer"){
      check(junior(person)&&users.some(x=>x.id===p.vp&&!x.disabled&&x.role==="VP"));
      Object.assign(person,position(store,p,person));
@@ -301,6 +350,7 @@ async function updateTeam(store,user,p){
 }
 
 
+function sessionVersion(user){return (user.role==="Admin"?"":"team2-")+(user.version||"1")}
 function currentUser(req, config, users) {
   const session = (req.headers.cookie || "").split(/;\s*/).find(pair=>pair.startsWith(cookieName+"="));
   if(!session)return null;
@@ -308,7 +358,7 @@ function currentUser(req, config, users) {
   if(!/^[a-z0-9-]+$/.test(index)||!/^\d+$/.test(until)||Number(until)<=Date.now()||!/^[a-f0-9]{64}$/.test(mac||""))return null;
   const user=users.find(x=>x.id===index&&!x.disabled);
   if(!user)return null;
-  const expected=signature(config,index+"."+until+"."+(user.version||"1"));
+  const expected=signature(config,index+"."+until+"."+sessionVersion(user));
   return timingSafeEqual(Buffer.from(mac),Buffer.from(expected)) ? user : null;
 }
 const CalendarKit=require("../public/calendar.js");
@@ -428,6 +478,7 @@ module.exports = async function handler(req,res) {
       check(user?.role==="Admin");
       const id=payload.clientId;
       check(typeof id==="string"&&(!id||/^\d{3,30}-[a-z0-9_-]{8,120}\.apps\.googleusercontent\.com$/i.test(id)),"Enter the public web client ID ending in .apps.googleusercontent.com.",400);
+      check(id,"Google sign-in is required for the team.",400);
       store.db.googleClientId=id;
       await persist(store);
       return res.json({data:{saved:true}});
@@ -439,12 +490,14 @@ module.exports = async function handler(req,res) {
       const password=String(payload.password||"");
       if(password.length>256)return fail(400,"Password too long.");
       user=store.users.find(entry=>entry.email===email&&!entry.disabled);
+      if(user?.role==="Viewer"||store.db.googleClientId&&user?.role!=="Admin")return fail(401,"Use Sign in with Google and your AIESEC account.");
       const auth=user?.role==="Admin"?JSON.parse(process.env.BCX_ADMIN_AUTH):junior(user)?user:(store.db.vpAuth[user?.id]||config);
       if(!auth?.passwordHash||!auth.salt)return fail(401,"Check your email and password.");
       const hash=await derive(password,auth.salt,64);
       if(!timingSafeEqual(hash,Buffer.from(auth.passwordHash,"hex"))||!user)return fail(401,"Check your email and password.");
     }
     if(!user)return fail(401,"Sign in to access the team workspace.");
+    if(user.role==="Viewer")check(login||payload.action==="read");
     if(["calendar","renewCalendar"].includes(payload.action)){
       if(payload.action==="renewCalendar"){
         store.db.revisions??={};
@@ -454,18 +507,30 @@ module.exports = async function handler(req,res) {
       return res.json({data:{key:calendarKey(config,user,store)}});
     }
     const action=login?"read":payload.action;
+    if(["access","viewer"].includes(action)){
+      accessChange(store,user,payload);
+      await persist(store);
+      store.users=store.users.filter(u=>u.role!=="Viewer").concat(store.db.viewers);
+      return res.json({data:{saved:true,team:teamView(store,user)}});
+    }
+    if(store.db.googleClientId){
+      check(action!=="resetVP");
+      if(["createMember","editMember"].includes(action)){
+        check(!payload.password&&/^[^\s@]+@aiesec\.net$/i.test(String(payload.email).trim()),"Enter an @aiesec.net address for Google sign-in.",400);
+      }
+    }
     if(["resetVP","editMember","manageTask","createMember","removeUser","restoreUser","transfer","assignTask","updateTask"].includes(action)){
       await updateTeam(store,user,payload);
       store.users=store.users.filter(p=>!junior(p)).concat(store.db.members);
-      for(const u of store.users)if(!junior(u))u.disabled=store.db.blocked.includes(u.id);
+      for(const u of store.users)if(!junior(u)&&u.role!=="Viewer")u.disabled=store.db.blocked.includes(u.id);
       return res.json({data:{saved:true,team:teamView(store,user)}});
     }
     if(!["read","save","contact","delegate"].includes(action))return fail(400,"Unknown action.");
     const body={data:await operate(store,user,login?{action:"read"}:payload,endpoint,config)};
     if(login){
       const value=user.id+"."+(Date.now()+ttl*1000);
-      if(googleLogin)res.setHeader("Set-Cookie",[nonceCookie(""),cookieName+"="+value+"."+signature(config,value+"."+(user.version||"1"))+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+ttl]);
-      else cookie(res,value+"."+signature(config,value+"."+(user.version||"1")),ttl);
+      if(googleLogin)res.setHeader("Set-Cookie",[nonceCookie(""),cookieName+"="+value+"."+signature(config,value+"."+sessionVersion(user))+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+ttl]);
+      else cookie(res,value+"."+signature(config,value+"."+sessionVersion(user)),ttl);
     }
     return res.json(body);
   }catch(error){

@@ -1,29 +1,29 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#101114"><link rel="icon" href="connect.svg"><link rel="preload" as="font" href="manrope.woff2" type="font/woff2" crossorigin><title>BcX Connect · AIESEC in Thyna</title><link rel="stylesheet" href="style.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#101114"><link rel="icon" href="connect.svg"><link rel="preload" as="font" href="manrope.woff2" type="font/woff2" crossorigin><title>BcX Connect · AIESEC in Thyna</title><link rel="stylesheet" href="style.css?v=im4"></head>
 <body class="locked">
 <section id="login">
- <div class="poster">
-  <div class="signature"><img src="lc-thyna.png" alt="LC Thyna"><span>AIESEC<small>IN THYNA</small></span></div>
-  <div class="posterTitle">BcX Connect<span>.</span></div>
-  <div class="imSign"><span>Built by</span><div class="imMark"><img src="im.png" alt="Information Management"></div></div><div class="location"><span>THYNA, TUNISIA</span><span>BcX &nbsp;/&nbsp; 27.28</span></div>
- </div>
- <div class="accessPane">
+ <div class="portal">
+  <div class="story"><div class="lcLockup"><img src="lc-thyna.png" alt="">AIESEC <span>in Thyna</span></div>
+  <div id="orbit"></div><div class="byIM">Built by Information Management <b>27.28</b></div></div>
   <form id="signin">
-   <p class="eyebrow">LC THYNA · TEAM ACCESS</p>
-   <h1>Welcome back</h1><p class="lead">Sign in to the LC Thyna partnership workspace.</p>
-   <div id="googleAccess" hidden><div id="googleButton"></div><div class="loginOr">or sign in with email</div></div>
-   <label for="email">AIESEC email</label><input id="email" type="email" required autocomplete="username" placeholder="name@aiesec.net">
-   <label for="password">Password</label>
-   <div class="pass"><input id="password" type="password" required autocomplete="current-password" placeholder="Enter your password"><button type="button" id="reveal">Show</button></div>
+   <div class="appLockup"><img src="connect.svg" alt=""> BcX Connect</div>
+   <h1>Welcome back<span>.</span></h1>
+   <p class="lead">Use your AIESEC account to open your team’s partnership dashboard.</p>
+   <div id="googleAccess"><div id="googleButton"></div></div>
    <p class="error" id="loginError" role="alert"></p>
-   <button class="primary" type="submit" id="submitLogin">Sign in <span>↗</span></button>
+   <p class="accessHint">Need access? Ask your LCVP IM to add your <b>@aiesec.net</b> address.</p>
+   <details id="recovery"><summary>Admin sign-in</summary>
+   <label for="email">Admin email</label><input id="email" type="email" required autocomplete="username">
+   <label for="password">Password</label><div class="pass"><input id="password" type="password" required autocomplete="current-password"><button type="button" id="reveal">Show</button></div>
+   <button class="primary" type="submit" id="submitLogin">Sign in</button></details>
   </form>
  </div>
 </section>
+
 <div id="desk">
 <aside><div class="brand"><img src="connect.svg" alt=""><span>BcX <b>Connect</b><small>AIESEC in Thyna</small></span></div><div class="term">Workspace</div><nav aria-label="BcX Connect navigation"></nav><button id="connection"></button></aside>
 <main><header><div class="crumbTrail">BcX Connect <i>/</i> <span id="crumb"></span></div><div class="buttons"><button class="find" data-action="finder" aria-label="Search workspace">Search <kbd>Ctrl K</kbd></button><span id="syncStatus"></span></div></header>
 <div id="notice" role="status"></div><section id="content"></section><footer><div class="imMark"><img src="im.png" alt="Information Management"></div><div class="credit">Built by LC Thyna<strong>Information Management</strong></div></footer></main>
 <dialog id="dialog"><form id="form"></form></dialog></div>
-<script src="config.js"></script><script src="data.js"></script><script src="calendar.js"></script><script src="app.js?v=oidc3"></script>
+<script src="config.js"></script><script src="data.js"></script><script src="calendar.js"></script><script src="app.js?v=im4"></script>
 </body></html>

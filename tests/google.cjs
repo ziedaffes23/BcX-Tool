@@ -15,7 +15,7 @@ const auth=p=>({salt:"salt",passwordHash:crypto.scryptSync(p,"salt",64).toString
 process.env.BCX_TEAM_AUTH=JSON.stringify({...auth("group"),secret:"dummy",users:["adem.bahri","fatmaguermazi","affes.zied","abderrahmen.louhichi"].map(email=>({email:email+"@aiesec.net",key:"mock"}))});
 process.env.BCX_ADMIN_AUTH=JSON.stringify(auth("private"));
 process.env.BCX_SCRIPT_URL="mock";
-global.fetch=async()=>({json:async()=>({data:{member:"dummy",partners:[{ID:"test"}],targets:[],activities:[]}})});
+global.fetch=async()=>({json:async()=>({data:{member:"dummy",partners:[{ID:"test",Name:"private one",Department:"iGT","Funnel Stage":"CONTRACT_SIGNED"},{ID:"test2",Name:"private two",Department:"iGV"}],targets:[],activities:[{"Partner ID":"test",Type:"Email",Output:"private"},{"Partner ID":"test2",Type:"Meeting"}]}})});
 async function run(cookie,action,p={},code=200){
  let status=200,data,session;
  await handler({method:"POST",headers:{cookie,"content-type":"application/json"},body:{action,...p}},{
@@ -51,6 +51,45 @@ const login=(name,password="group",code)=>run("","login",{email:name+"@aiesec.ne
  const account=await run(challenge,"googleLogin",proof);
  assert.equal((await run(account,"read")).role,"Member");
  await run(admin,"editMember",{...member,person,email:"test@gmail.com"},400);
+ await login("adem.bahri","group",401);
+ const viewer={name:"Guest VP",email:"observer@aiesec.net",departments:["iGT"]};
+ await run(vp,"viewer",viewer,403);
+ await run(admin,"viewer",{...viewer,departments:[]},400);
+ await run(admin,"viewer",{...viewer,email:"other@gmail.com"},400);
+ const directory=await run(admin,"viewer",viewer);
+ const guest=directory.team.people.find(p=>p.email===viewer.email);
+ const signin={credential:await token({email:viewer.email})};
+ const cookie=await run(challenge,"googleLogin",signin);
+ const report=await run(cookie,"read");
+ assert.equal(report.summary.length,1);
+ assert.equal(report.summary[0].signed,1);
+ assert.equal(report.partners.length+report.activities.length,0);
+ assert(!JSON.stringify(report).includes("private"));
+ for(const action of ["access","save","contact","delegate","calendar","createMember","viewer"])await run(cookie,action,{person:"u0",disabled:true},403);
+ await run(admin,"viewer",{...viewer,person:guest.id,activity:true});
+ await run(cookie,"read",{},401);
+ const activityCookie=await run(challenge,"googleLogin",signin);
+ const activity=await run(activityCookie,"read");
+ assert.equal(activity.activities.length,1);
+ assert(!JSON.stringify(activity).includes("private"));
+ await run(admin,"viewer",{...viewer,person:guest.id,details:true});
+ const detailCookie=await run(challenge,"googleLogin",signin);
+ const detail=await run(detailCookie,"read");
+ assert.equal(detail.partners.length,1);
+ assert.equal(detail.partners[0].Name,"private one");
+ assert.equal(detail.activities.length,0);
+ await run(admin,"access",{person:guest.id,disabled:true});
+ await run(detailCookie,"read",{},401);
+ await run(challenge,"googleLogin",signin,403);
+ await run(admin,"access",{person:guest.id,disabled:false});
+ await run(challenge,"googleLogin",signin);
+ await run(admin,"access",{person,disabled:true});
+ await run(account,"read",{},401);
+ await run(challenge,"googleLogin",proof,403);
+ await run(admin,"access",{person,disabled:false});
+ await run(challenge,"googleLogin",proof);
+ console.log("PASS dashboard permissions, Google-only team login, revocation and restoration");
+
  await run(admin,"removeUser",{person});
  await run(challenge,"googleLogin",proof,403);
  await run(account,"read",{},401);

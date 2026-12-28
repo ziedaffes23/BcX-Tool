@@ -304,10 +304,24 @@ function teamPage(){
 function userPage(){
  const people=state.team.people;
  return `<section class="surface accounts"><div class="split"><h2>Workspace access</h2>${btn("Refresh","refresh")}</div>
+ <p class="guide">Team members sign in with Google. Revoking access signs them out on their next request and keeps their work.</p>
  ${people.map(p=>`<div class="account"><div class="identity"><b class="avatar shade0">${initials(p.name)}</b><div><strong>${esc(p.name)}</strong><small>${esc(p.email)}</small></div></div>
- <div><b>${esc(p.role)}</b><small>${p.disabled?"Access removed":esc(people.find(x=>x.id===(p.leader||p.vp))?.name||"")}</small></div>
- <div class="buttons">${p.role==="Admin"?"Protected":p.disabled?btn("Restore","restoreUser",p.id):`${p.role==="VP"?btn("Reset password","resetVP",p.id):["Member","Team leader"].includes(p.role)?btn("Edit profile","editMember",p.id):""}${btn(["Member","Team leader"].includes(p.role)?"Delete":"Remove access","removeUser",p.id,"textAction")}`}</div></div>`).join("")}</section>`;
+ <div><b>${p.role==="Viewer"?"LCVP · Read only":p.role==="Admin"?"LCVP IM · Admin":esc(p.role)}</b><small>${p.disabled?"Access revoked":p.departments?.join(" · ")||esc(people.find(x=>x.id===(p.leader||p.vp))?.name||"Active")}</small></div>
+ <div class="buttons">${p.role==="Admin"?"Protected":(p.role==="Viewer"?btn("Edit dashboard","viewer",p.id):["Member","Team leader"].includes(p.role)?btn("Edit profile","editMember",p.id):"")+btn(p.disabled?"Restore access":"Revoke access","access",p.id,p.disabled?"primary":"textAction")+(p.disabled&&["Member","Team leader"].includes(p.role)?btn("Delete","removeUser",p.id):"")}</div></div>`).join("")}</section>`;
 }
+function viewerPage(){
+ const options=[[7,"Overview"],...(state.details?[[1,"Partner details"]]:[]),...(state.activity?[[3,"Activity"]]:[])];
+ if(!options.some(([i])=>i===view))view=7;
+ const label=options.find(([i])=>i===view)[1];
+ $("crumb").textContent=label;
+ document.querySelector("nav").innerHTML=options.map(([i,title])=>btn(title,"view",i,view===i?"active":"")).join("");
+ const head=`<div class="head"><div><p class="kicker">LCVP · Read only</p><h1>${view===7?"Welcome, "+esc(member.split(" ")[0]):label}</h1></div>${btn("Refresh","refresh")}</div>`;
+ const empty='<p class="surface">No records yet for your departments.</p>';
+ $("content").innerHTML=head+(view===7?`<div class="vpTiles">${state.summary.map(d=>`<section class="surface"><div class="split"><h2>${esc(d.unit)}</h2><img width="42" alt="" src="${d.unit==="iGT"?"igt.png":d.unit==="iGV"?"igv.png":"bd.jpg"}"></div><p>Signed partners</p><strong>${d.signed} / ${d.goal||"—"}</strong><progress value="${Math.min(d.signed,d.goal)}" max="${d.goal||1}"></progress><p>${d.goal?Math.round(100*d.signed/d.goal)+"% of goal":"Goal not set"}</p><div class="split"><b>${d.count} partners</b><b>${d.contacted} contacted</b></div></section>`).join("")}</div>`:
+ view===1?state.partners.map(p=>`<details class="surface"><summary>${esc(p.Name)} · ${esc(p.Department)} · ${esc(stages[p["Funnel Stage"]]||"Target")}</summary><p>${[p.Owner,p.City,p.Email,p.Phone].filter(Boolean).map(esc).join(" · ")}</p><p>Next follow-up · ${esc(p["Next follow-up"]||"None")}</p></details>`).join("")||empty:
+ state.activities.slice().sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).map(e=>`<article class="surface"><b>${[e.unit,e.type,e.partner].filter(Boolean).map(esc).join(" · ")}</b><p>${[e.actor,e.outcome].filter(Boolean).map(esc).join(" · ")}</p><small>${esc(date(e.at))}</small></article>`).join("")||empty);
+}
+
 function teamDialog(action,id){
  const {people,tasks}=state.team;
  const person=people.find(x=>x.id===id);
@@ -320,17 +334,20 @@ function teamDialog(action,id){
    if(["removeUser","transfer","createMember","editMember"].includes(kind))teamVP="";
    state={...state,team:result.team,partners:state.partners.map(r=>{
      const person=result.team.people.find(x=>x.id===r.delegate);
-     if(!r.delegate||state.role!=="Admin")return r;
+     if(kind==="access"||!r.delegate||state.role!=="Admin")return r;
      const vp=result.team.people.find(x=>x.id===person?.vp);
      return person&&vp?.name===r.Owner&&!vp.disabled?{...r,delegateName:person.name}:{...r,delegate:"",delegateName:""};
    })};
  };
- if(action==="resetVP")return modal("Reset password · "+person.name,'<p class="guide">This immediately signs the VP out on all devices. Share the new password privately.</p><label>New password<input name="password" type="password" required autocomplete="new-password" minlength="12" maxlength="128" placeholder="At least 12 characters"></label><label>Confirm password<input name="confirm" type="password" required autocomplete="new-password"></label>',v=>{
-   if(v.password!==v.confirm)throw Error("Passwords must match.");
-   return save(action,{person:id,password:v.password});
- },"Reset password");
- if(action==="createMember")return modal("Add member",form(field("name","","text","Full name",true)+field("email","","email","Email",true)+vpPicker+roleControls(person)+'<label class="wide">Password (optional)<input name="password" autocomplete="new-password" type="password" minlength="12" maxlength="128" placeholder="At least 12 characters"></label>')+'<p class="sub">Leave the password blank for Google-only access. Use the person’s primary @aiesec.net address. Members see assigned partners and personal tasks. Leaders also see their direct team.</p>',v=>save(action,v),"Create account");
- if(action==="editMember")return modal("Edit member",form(field("name",person.name,"text","Full name",true)+field("email",person.email,"email","Email",true)+vpPicker+roleControls(person)+'<label class="wide">Reset password<input type="password" name="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="Leave blank to keep current password"></label>')+"<p>Google-only accounts can change to another AIESEC address. For password accounts, set a new password when changing email. Tasks move with the member when changing VP.</p>",v=>save(action,{...v,person:id}));
+ if(action==="access")return modal((person.disabled?"Restore":"Revoke")+" access",`<p>${esc(person.name)} · ${esc(person.email)}</p><p>${person.disabled?"This account can sign in again with Google.":"Access ends on the next request. All saved work stays in place."}${!person.disabled&&person.role==="VP"?" This also pauses their team's workspace until you restore access or transfer the team.":""}</p>`,()=>save("access",{person:id,disabled:!person.disabled}),person.disabled?"Restore access":"Revoke access");
+ const identity=()=>field("name",person?.name||"","text","Full name",true)+field("email",person?.email||"","email","AIESEC email",true);
+ if(action==="viewer"){
+   const units=["iGT","iGV","BD&EwA"];
+   const tick=(key,title,on)=>`<label class="aclTick"><input type="checkbox" name="${key}" ${on?"checked":""}>${title}</label>`;
+   return modal(person?"Edit VP dashboard":"Grant VP access",form(identity())+'<h3>Department overview</h3><div class="buttons">'+units.map((d,i)=>tick("unit"+i,d,person?.departments.includes(d))).join("")+'</div><h3>Optional views</h3>'+tick("details","Partner names and contact details",person?.details)+tick("activity","Activity dates, actors and outcomes",person?.activity)+'<p class="sub">Read only. This VP cannot edit partners, contact them or manage users.</p>',v=>save("viewer",{person:person?.id,name:v.name,email:v.email,departments:units.filter((d,i)=>v["unit"+i]),details:!!v.details,activity:!!v.activity}),"Save access");
+ }
+ if(["createMember","editMember"].includes(action))return modal(person?"Edit team access":"Grant team access",form(identity()+vpPicker+roleControls(person))+'<p class="sub">Use the primary @aiesec.net address. Members see assigned partners and tasks. Team leaders also see their direct team.</p>',v=>save(action,{...v,person:person?.id}),"Save access");
+
  if(action==="manage")return modal("Manage task",form(field("title",task.title,"text","Task",true)+field("due",task.due,"date","Deadline",true)+field("status",task.status,["To do","In progress","Done"],"Status")+field("note","","area","Management note or reason for change",true))+"<p>Changes are recorded under your admin name.</p>",v=>save("manageTask",{...v,person:task.person,task:id,revision:task.updates.length}),"Save changes");
  if(action==="transfer")return modal("Change VP · "+person.name,form(vpPicker)+"<p>Current tasks and notes move with this member.</p>",v=>save(action,{person:id,...v}));
  if(action==="task")return modal("Assign to "+person.name,form(field("title","","text","Task or partner objective",true)+field("due",today(),"date","Due date",true)),v=>save("assignTask",{person:id,...v}),"Assign task");
@@ -444,6 +461,7 @@ function welcomeIdentity(){
  return {first,unit,vp};
 }
 function profileTitle(){
+ if(state.role==="Viewer")return "LCVP · Read only";
  const {unit}=welcomeIdentity();
  if(state.role==="LCP")return "LCP";
  if(state.role==="Admin")return "LCVP IM · Admin";
@@ -539,6 +557,7 @@ function render(){
  $("crumb").textContent=views[view];
  const locked=!live&&!window.BCX_LOCAL;
  document.body.classList.toggle("locked",locked);
+ if(locked){$("orbit").innerHTML=mascot();initGoogle()}else{$("orbit").replaceChildren();$("recovery").open=false}
  $("connection").innerHTML=live?`<b class="avatar">${initials(member)}</b><span>${esc(member)}<small>${esc(profileTitle())}</small></span>`:"Offline";
  if(locked){
    $("content").replaceChildren();
@@ -547,6 +566,9 @@ function render(){
    return;
  }
 
+ document.querySelector(".find").hidden=state.role==="Viewer";
+ $("syncStatus").textContent="";
+ if(state.role==="Viewer")return viewerPage();
  const tabs=fieldTeam()?[0,1,2,3,5]:state.role==="Admin"?[7,4,0,1,2,3,5,6]:state.role==="LCP"?[7,4,0,1,2,3,5]:state.role==="VP"?[0,1,2,3,4,5]:[0,1,2,3,4];
  if(live&&!tabs.includes(7))tabs.unshift(7);
  if(!tabs.includes(view)){view=tabs[0];$("crumb").textContent=views[view];}
@@ -556,7 +578,7 @@ function render(){
  if(view===7){$("content").innerHTML=["Admin","LCP"].includes(state.role)?overview():welcomePage();return;}
  if(view>=5){
    const title=view===6?"Users":state.role==="Member"?"My tasks":state.role==="Team leader"?"My team":"Members";
-   $("content").innerHTML=`<div class="head"><div><p class="kicker">${view===6?"Administration":"Team workspace"}</p><h1>${title}</h1></div>${state.role==="Admin"?btn("Add user","createMember","","primary"):""}</div>${view===6?userPage():teamPage()}`;
+   $("content").innerHTML=`<div class="head"><div><p class="kicker">${view===6?"Administration":"Team workspace"}</p><h1>${title}</h1></div>${state.role==="Admin"?'<div class="buttons">'+(view===6?btn("Add read-only VP","viewer"):"")+btn("Add team member","createMember","","primary")+"</div>":""}</div>${view===6?userPage():teamPage()}`;
    return;
  }
  const label=[fieldTeam()?"Assigned to you · "+(state.team.leader||state.team.manager||"Team"): "Partners awaiting their first contact","Track every deal from contact to signature","Scheduled outreach by date","Conversations and outreach by the team","Conversions, department goals and VP activity"][view];
@@ -728,7 +750,7 @@ async function googleSetup(){
  modal("Google sign-in",`<p>Only active team accounts can sign in. Use a Web application client from <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Google Auth Platform</a>.</p>
  <p>Authorized redirect URLs (include the final slash)</p><p>https://bcx-connect-thyna.vercel.app/<br>https://bcx-partner-desk.vercel.app/</p>
  ${field("clientId",clientId,"text","Public Google client ID")}
- <p>Never enter a client secret. Clear the ID to turn Google sign-in off. Google-only users will lose access until you re-enable it or set passwords.</p>`,async v=>{
+ <p>Never enter a client secret. The team uses Google sign-in. Changing the ID affects everyone.</p>`,async v=>{
    await remote("googleSetup",{clientId:v.clientId.trim()});
  },"Save Google settings");
 }
@@ -737,6 +759,7 @@ async function googleSetup(){
 function workspace(){
  if(window.BCX_LOCAL)return modal("Offline copy","Edits in this file stay on this device.");
  if(live){
+   if(state.role==="Viewer")return modal("Team workspace",btn("Sign out","logout"));
    if(state.role!=="Admin")return modal("Team workspace",`<p>Signed in as ${esc(member)} · ${esc(profileTitle())}</p>${btn("My calendar","calendar")} ${btn("Sign out","logout")}`);
    modal("Team workspace",`<p>Signed in as ${esc(member)}. Changes save automatically to Google Sheets.</p><p class="sub"><a href="${esc(state.sheet)}" target="_blank" rel="noopener">Open workbook ↗</a></p>${btn("Google sign-in","googleSetup")} ${btn("My calendar","calendar")} ${btn("Sign out","logout")}`);
    return;
@@ -783,7 +806,7 @@ document.addEventListener("click",async e=>{
     break;
    }
    teamDialog(action,id);syncLeader();break;
- case "resetVP":case "editMember":case "createMember":case "transfer":case "removeUser":case "restoreUser":case "task":case "progress":teamDialog(action,id);syncLeader();break;
+ case "viewer":case "access":case "editMember":case "createMember":case "transfer":case "removeUser":case "restoreUser":case "task":case "progress":teamDialog(action,id);syncLeader();break;
  case "close":$("dialog").close();break;
  case "pick":{focused=id;const pane=document.querySelector(".spotList"),pos=pane?.scrollTop;render();if(pos)document.querySelector(".spotList").scrollTop=pos;break;}
  case "mode":mode=id;render();break;
@@ -861,10 +884,12 @@ $("signin").onsubmit=async e=>{
 };
 
 document.addEventListener("keydown",e=>{
+ if(state.role==="Viewer")return;
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"&&!document.body.classList.contains("locked")&&!$("dialog").open){
    e.preventDefault();quickFind();
  }
 });
+$("orbit").innerHTML=mascot();
 render();
 if(!window.BCX_LOCAL){
  const button=$("submitLogin");

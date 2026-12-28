@@ -925,3 +925,32 @@ body,#login{background:radial-gradient(ellipse at 12% 0%,#39445a,transparent 72%
 #googleButton{display:flex;justify-content:center;min-height:40px;color-scheme:light}
 .loginOr{display:flex;align-items:center;gap:12px;font-size:12px;color:#c5ccda;margin:20px 0 0}
 .loginOr:before,.loginOr:after{content:"";height:1px;background:#ffffff29;flex:1}
+
+body.locked #login{min-height:100dvh;display:grid;grid-template-columns:1fr;place-items:center;padding:clamp(14px,4vw,70px);background:radial-gradient(ellipse at 14% 0%,#323b52,transparent 60%),#10131d}
+.portal{width:min(1060px,100%);display:grid;grid-template-columns:1fr 1fr;align-items:center;background:#1c202e;border:1px solid #ffffff18;box-shadow:0 35px 95px #06091475;border-radius:36px;padding:12px;color:white}
+.story{position:relative;isolation:isolate;overflow:hidden;align-self:stretch;min-height:535px;background:radial-gradient(circle at 67% 28%,#ffbc81,transparent 40%),linear-gradient(142deg,#fff1dc,#ffccbb 57%,#f48783);border-radius:26px;display:flex;flex-direction:column;justify-content:space-between;padding:32px;color:#272137}
+.lcLockup,.appLockup,.byIM{display:flex;align-items:center;font-weight:800;gap:5px;letter-spacing:-.5px;font-size:17px}
+.lcLockup img{filter:brightness(0);width:44px}.lcLockup span{font-weight:500}
+.byIM{font-size:13px;justify-content:space-between;letter-spacing:0}.byIM b{border:1px solid #29203255;border-radius:30px;padding:5px 11px}
+#orbit{position:absolute;inset:12% 0;z-index:-1;display:grid;place-items:center}
+#orbit:before,#orbit:after{content:"";position:absolute;width:82%;aspect-ratio:1;border-radius:50%;border:1px solid #fff9;background:#fff2;z-index:-1}
+#orbit:after{width:115%;background:none}
+#orbit .oct{position:static;width:92%;height:100%;max-height:410px;animation:floatIM 6s ease-in-out infinite}
+@keyframes floatIM{50%{transform:translateY(-8px) rotate(-2deg)}}
+.portal #signin{margin:auto;width:min(78%,370px);padding:42px 0}
+.appLockup{font-size:21px;gap:10px;margin-bottom:52px}.appLockup img{width:36px}
+.portal #signin h1{font-size:clamp(32px,3.3vw,46px);line-height:1.08;letter-spacing:-2px}
+.portal #signin h1 span{color:#ff4646}
+.portal #signin .lead,.accessHint,#recovery summary{color:#bac1d3;line-height:1.6}
+.accessHint,#recovery summary{font-size:13px}
+#recovery{margin-top:26px;padding-top:18px;border-top:1px solid #ffffff19}
+#recovery summary,.vpTiles+details summary,#content details summary{cursor:pointer}
+#recovery #submitLogin{margin-top:12px}
+#googleButton button:hover{box-shadow:0 0 0 4px #ffffff24}
+#form label.aclTick{display:flex;align-items:center;gap:10px;padding:12px;background:#ffffff0b;border-radius:12px;margin:6px 0}
+#form .aclTick input{width:19px;height:19px;accent-color:#ff2c2c}
+.vpTiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:18px}
+.vpTiles strong{font-size:36px}.vpTiles progress{width:100%;accent-color:#ff4646;margin-top:16px}
+.vpTiles img{border-radius:12px}#content article.surface,#content details.surface{margin-bottom:10px}
+@media(max-width:760px){.portal{grid-template-columns:1fr;max-width:500px;border-radius:26px}.story{min-height:180px;padding:18px}.byIM{display:none}#orbit{inset:-8% -2% -16% 32%}#orbit .oct{max-height:216px}.lcLockup{flex-direction:column;align-items:start;gap:0;font-size:14px}.portal #signin{width:90%;padding:26px 0}.appLockup{margin-bottom:20px}}
+@media(prefers-reduced-motion:reduce){#orbit .oct{animation:none}}
