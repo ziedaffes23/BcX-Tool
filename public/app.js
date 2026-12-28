@@ -740,7 +740,7 @@ async function openWorkspace(){
  admin.disabled=true;
  slot.replaceChildren();
  status.style.color="#d5d9e6";
- let checking=callback;
+ let checking=callback,next;
  try{
    if(callback){
      history.replaceState(null,"","/");
@@ -749,17 +749,20 @@ async function openWorkspace(){
      if(!expected||params.get("state")!==expected)throw Error("Google sign-in expired. Try again.");
      if(!params.get("id_token"))throw Error("Google sign-in was cancelled or denied. Try again.");
      status.textContent="Verifying your AIESEC account…";
-     const session=await remote("googleLogin",{credential:params.get("id_token"),sessionOnly:true},AbortSignal.timeout(18000));
+     const session=await remote("googleLogin",{credential:params.get("id_token"),sessionOnly:true,bootstrap:true},AbortSignal.timeout(18000));
      if(!session.authenticated)throw Error("Refresh and sign in again.");
-     checking=false;
+     next=session.dashboard;checking=false;
    }
    status.textContent=callback?"Signed in. Loading your dashboard…":"Opening your workspace…";
    const slow=setTimeout(()=>{status.textContent="Still loading your dashboard. You can stay on this page."},6500);
-   let next;
-   try{next=await remote("read",{},AbortSignal.timeout(30000));}finally{clearTimeout(slow)}
+   try{next??=await remote("read",callback?{prime:true}:{bootstrap:true},AbortSignal.timeout(30000));}finally{clearTimeout(slow)}
    member=next.member;state=next;live=true;
    status.textContent="";
    switchView(7);
+   if(next.refreshPending){
+     $("syncStatus").textContent="Updating…";
+     checkForTeamChanges();
+   }
  }catch(error){
    live=false;
    render();
@@ -927,7 +930,7 @@ async function checkForTeamChanges(){
   const before=state;
   refreshing=true;
   try{
-    const snapshot=await remote("read");
+    const snapshot=await remote("read",{prime:!!before.refreshPending},AbortSignal.timeout(30000));
     if(!live||state!==before||$("dialog").open||document.activeElement?.matches("input,textarea,select"))return;
     if(JSON.stringify(snapshot)!==JSON.stringify(before)){
       state=snapshot;

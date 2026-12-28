@@ -163,12 +163,32 @@ function accessChange(store,user,p){
  else db.viewers.push({...viewer,id:randomUUID()});
 }
 
+const dashboardFile="team/dashboard-v1.json";
+async function dashboardCopy(){
+ try{
+   const result=await get(dashboardFile,{access:"private",useCache:false,abortSignal:AbortSignal.timeout(1000)});
+   if(!result)return;
+   const copy=await new Response(result.stream).json();
+   if(copy.at>Date.now()-3600000&&Array.isArray(copy.rows?.partners))return copy.rows;
+ }catch{}
+}
+async function dashboardRows(endpoint,reader,p){
+ if(p.copy)return p.copy;
+ const at=Date.now();
+ const rows=await workbook(endpoint,reader,{action:"read"});
+ if(p.prime){
+   try{
+     await put(dashboardFile,JSON.stringify({at,rows}),{access:"private",addRandomSuffix:false,allowOverwrite:true,contentType:"application/json",abortSignal:AbortSignal.timeout(2000)});
+   }catch{console.warn("Dashboard copy skipped")}
+ }
+ return rows;
+}
 async function operate(store,user,p,endpoint,config){
  if(user.role==="Viewer"){
    check(p.action==="read");
    const reader=store.users.find(u=>u.role==="LCP");
    check(reader,"Reporting is unavailable.",503);
-   return viewerData(store,user,await workbook(endpoint,reader,{action:"read"}));
+   return viewerData(store,user,await dashboardRows(endpoint,reader,p));
  }
  const juniorUser=junior(user);
  const owner=juniorUser?store.users.find(v=>v.id===user.vp&&v.role==="VP"&&!v.disabled):user;
@@ -182,7 +202,7 @@ async function operate(store,user,p,endpoint,config){
  };
  if(p.action==="read"){
    const empty=juniorUser&&!store.db.assignments.some(a=>a.vp===user.vp&&store.db.members.some(m=>m.id===a.person&&visible(user,m)))&&!Object.values(store.db.actors).some(a=>a.id===user.id||user.role==="Team leader"&&a.vp===user.vp);
-   return scopeData(store,user,empty?{partners:[],activities:[]}:await snapshot());
+   return scopeData(store,user,empty?{partners:[],activities:[]}:await dashboardRows(endpoint,owner,p));
  }
  if(p.action==="delegate"){
    check(["Admin","VP","Team leader"].includes(user.role));
@@ -542,7 +562,18 @@ module.exports = async function handler(req,res) {
       return res.json({data:await teamResult()});
     }
     if(!["read","save","contact","delegate"].includes(action))return fail(400,"Unknown action.");
-    const body={data:googleLogin&&payload.sessionOnly===true?{authenticated:true}:await operate(store,user,login?{action:"read"}:payload,endpoint,config)};
+    let data;
+    if(action==="read"){
+      const fast=payload.bootstrap===true;
+      const copy=fast?await dashboardCopy():undefined;
+      if(googleLogin&&payload.sessionOnly===true&&!copy)data={authenticated:true};
+      else{
+        data=await operate(store,user,{action:"read",copy,prime:!!store.db.googleClientId&&!copy&&(fast||payload.prime===true)},endpoint,config);
+        if(copy)data.refreshPending=true;
+        if(googleLogin&&payload.sessionOnly===true)data={authenticated:true,dashboard:data};
+      }
+    }else data=await operate(store,user,payload,endpoint,config);
+    const body={data};
     if(login){
       const value=user.id+"."+(Date.now()+ttl*1000);
       if(googleLogin)res.setHeader("Set-Cookie",[nonceCookie(""),cookieName+"="+value+"."+signature(config,value+"."+sessionVersion(user))+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+ttl]);

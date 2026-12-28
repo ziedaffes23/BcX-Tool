@@ -2,13 +2,14 @@ const assert=require('node:assert/strict'),crypto=require("node:crypto");
 const path=require("node:path");
 const dir=path.resolve(__dirname,"..");
 const lib=require.resolve("@vercel/blob",{paths:[dir]});
+let dashboard=null;
 let value=null,version=0;
 class BlobPreconditionFailedError extends Error {}
 let conflictOnce=false;
 require.cache[lib]={exports:{
  BlobPreconditionFailedError,head:async()=>({etag:version}),
- get:async()=>value?{stream:value,blob:{etag:version}}:null,
- put:async(_,v,opt)=>{if(conflictOnce){conflictOnce=false;throw new BlobPreconditionFailedError()}assert.equal(opt.access,"private");assert.equal(opt.ifMatch,version||undefined);value=v;version++}
+ get:async file=>file==="team/dashboard-v1.json"?dashboard?{stream:dashboard}:null:value?{stream:value,blob:{etag:version}}:null,
+ put:async(_,v,opt)=>{if(_==="team/dashboard-v1.json"){assert.equal(opt.access,"private");dashboard=v;return;}if(conflictOnce){conflictOnce=false;throw new BlobPreconditionFailedError()}assert.equal(opt.access,"private");assert.equal(opt.ifMatch,version||undefined);value=v;version++}
 }};
 const handler=require(dir+"/api/crm.js");
 const auth=p=>({salt:"salt",passwordHash:crypto.scryptSync(p,"salt",64).toString("hex")});
@@ -69,7 +70,12 @@ const login=(name,password="group",code)=>run("","login",{email:name+"@aiesec.ne
  const guest=directory.team.people.find(p=>p.email===viewer.email);
  const signin={credential:await token({email:viewer.email})};
  const cookie=await run(challenge,"googleLogin",signin);
- const report=await run(cookie,"read");
+ await run(admin,"read",{prime:true});
+ const normalFetch=global.fetch;
+ global.fetch=async()=>{throw Error("Workbook should not be called")};
+ const report=await run(cookie,"read",{bootstrap:true});
+ assert.equal(report.refreshPending,true);
+ global.fetch=normalFetch;
  assert.equal(report.summary.length,1);
  assert.equal(report.summary[0].signed,1);
  assert.equal(report.partners.length+report.activities.length,0);
