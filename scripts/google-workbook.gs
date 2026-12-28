@@ -38,6 +38,16 @@ function writeRow_(table,index,values){
 function crmRequest(req){
   const keys=JSON.parse(PropertiesService.getScriptProperties().getProperty("BCX_MEMBERS")||"{}");
   const member=keys[digest_(req.key)];if(!member)throw Error("Enter a valid member key.");
+  if(req.action==="welcome"){
+    if(member!=="Zied Affes"||typeof req.email!=="string"||!/^[a-z0-9._+-]+@aiesec\.net$/.test(req.email))throw Error("Invalid welcome recipient.");
+    MailApp.sendEmail({
+      to:req.email,name:"BcX Connect · AIESEC in Thyna",
+      subject:"Welcome to BcX Connect | AIESEC in Thyna",
+      body:"Welcome to BcX Connect!\n\nYour access to the LC Thyna partnership workspace is ready.\n\nOpen https://bcx-connect-thyna.vercel.app/ and select Sign in with Google. Choose "+req.email+" to see your dashboard. No separate password is needed.\n\nIf you need help or received this unexpectedly, contact Zied Affes, LCVP IM, at affes.zied@aiesec.net.\n\nInformation Management\nAIESEC in Thyna"
+    });
+    return {sent:true};
+  }
+
   if(req.action==="read")return {member,partners:readTable_("partners").rows,targets:readTable_("targets").rows,activities:readTable_("activities").rows};
   const lock=LockService.getScriptLock();lock.waitLock(20000);
   try{

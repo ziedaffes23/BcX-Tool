@@ -507,11 +507,27 @@ module.exports = async function handler(req,res) {
       return res.json({data:{key:calendarKey(config,user,store)}});
     }
     const action=login?"read":payload.action;
+    const priorEmail=store.users.find(u=>u.id===payload.person)?.email;
+    async function teamResult(){
+      const data={saved:true,team:teamView(store,user)};
+      if(user.role!=="Admin"||!store.db.googleClientId)return data;
+      const recipient=action==="createMember"?store.db.members.at(-1):
+        action==="viewer"&&!payload.person?store.db.viewers.at(-1):
+        ["editMember","viewer"].includes(action)||action==="access"&&payload.disabled===false?
+          store.users.find(u=>u.id===payload.person):null;
+      if(!recipient||recipient.disabled||action!=="access"&&action!=="createMember"&&recipient.email===priorEmail)return data;
+      data.welcome="unconfirmed";
+      try{
+        const result=await workbook(endpoint,user,{action:"welcome",email:recipient.email});
+        if(result?.sent)data.welcome="sent";
+      }catch{console.warn("Welcome email not confirmed");}
+      return data;
+    }
     if(["access","viewer"].includes(action)){
       accessChange(store,user,payload);
       await persist(store);
       store.users=store.users.filter(u=>u.role!=="Viewer").concat(store.db.viewers);
-      return res.json({data:{saved:true,team:teamView(store,user)}});
+      return res.json({data:await teamResult()});
     }
     if(store.db.googleClientId){
       check(action!=="resetVP");
@@ -523,7 +539,7 @@ module.exports = async function handler(req,res) {
       await updateTeam(store,user,payload);
       store.users=store.users.filter(p=>!junior(p)).concat(store.db.members);
       for(const u of store.users)if(!junior(u)&&u.role!=="Viewer")u.disabled=store.db.blocked.includes(u.id);
-      return res.json({data:{saved:true,team:teamView(store,user)}});
+      return res.json({data:await teamResult()});
     }
     if(!["read","save","contact","delegate"].includes(action))return fail(400,"Unknown action.");
     const body={data:await operate(store,user,login?{action:"read"}:payload,endpoint,config)};

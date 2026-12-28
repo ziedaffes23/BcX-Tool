@@ -304,7 +304,7 @@ function teamPage(){
 function userPage(){
  const people=state.team.people;
  return `<section class="surface accounts"><div class="split"><h2>Workspace access</h2>${btn("Refresh","refresh")}</div>
- <p class="guide">Team members sign in with Google. Revoking access signs them out on their next request and keeps their work.</p>
+ <p class="guide">New and restored accounts receive a welcome email with the Google sign-in link. Revoking access signs them out on their next request and keeps their work.</p>
  ${people.map(p=>`<div class="account"><div class="identity"><b class="avatar shade0">${initials(p.name)}</b><div><strong>${esc(p.name)}</strong><small>${esc(p.email)}</small></div></div>
  <div><b>${p.role==="Viewer"?"LCVP · Read only":p.role==="Admin"?"LCVP IM · Admin":esc(p.role)}</b><small>${p.disabled?"Access revoked":p.departments?.join(" · ")||esc(people.find(x=>x.id===(p.leader||p.vp))?.name||"Active")}</small></div>
  <div class="buttons">${p.role==="Admin"?"Protected":(p.role==="Viewer"?btn("Edit dashboard","viewer",p.id):["Member","Team leader"].includes(p.role)?btn("Edit profile","editMember",p.id):"")+btn(p.disabled?"Restore access":"Revoke access","access",p.id,p.disabled?"primary":"textAction")+(p.disabled&&["Member","Team leader"].includes(p.role)?btn("Delete","removeUser",p.id):"")}</div></div>`).join("")}</section>`;
@@ -338,8 +338,9 @@ function teamDialog(action,id){
      const vp=result.team.people.find(x=>x.id===person?.vp);
      return person&&vp?.name===r.Owner&&!vp.disabled?{...r,delegateName:person.name}:{...r,delegate:"",delegateName:""};
    })};
+   if(result.welcome)return ()=>{$("notice").textContent=result.welcome==="sent"?"Access granted. Welcome email sent.":"Access granted. Email not confirmed. Share https://bcx-connect-thyna.vercel.app/ directly."};
  };
- if(action==="access")return modal((person.disabled?"Restore":"Revoke")+" access",`<p>${esc(person.name)} · ${esc(person.email)}</p><p>${person.disabled?"This account can sign in again with Google.":"Access ends on the next request. All saved work stays in place."}${!person.disabled&&person.role==="VP"?" This also pauses their team's workspace until you restore access or transfer the team.":""}</p>`,()=>save("access",{person:id,disabled:!person.disabled}),person.disabled?"Restore access":"Revoke access");
+ if(action==="access")return modal((person.disabled?"Restore":"Revoke")+" access",`<p>${esc(person.name)} · ${esc(person.email)}</p><p>${person.disabled?"This account will receive a welcome email and can sign in again with Google.":"Access ends on the next request. All saved work stays in place."}${!person.disabled&&person.role==="VP"?" This also pauses their team's workspace until you restore access or transfer the team.":""}</p>`,()=>save("access",{person:id,disabled:!person.disabled}),person.disabled?"Restore access":"Revoke access");
  const identity=()=>field("name",person?.name||"","text","Full name",true)+field("email",person?.email||"","email","AIESEC email",true);
  if(action==="viewer"){
    const units=["iGT","iGV","BD&EwA"];

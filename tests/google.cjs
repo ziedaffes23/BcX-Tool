@@ -29,7 +29,14 @@ const login=(name,password="group",code)=>run("","login",{email:name+"@aiesec.ne
  const {generateKeyPair,exportJWK,SignJWT}=await import('jose');
  const {privateKey,publicKey}=await generateKeyPair('RS256');
  const jwk={...await exportJWK(publicKey),kid:'fixture',alg:'RS256'};
- const book=global.fetch;
+ const emails=[];
+ const snapshot=global.fetch;
+ const book=async(url,options)=>{
+   const req=JSON.parse(options.body);
+   if(req.action!=="welcome")return snapshot(url,options);
+   emails.push(req.email);
+   return {json:async()=>({data:{sent:true}})};
+ };
  global.fetch=async(url,...args)=>String(url)==="https://www.googleapis.com/oauth2/v3/certs"?Response.json({keys:[jwk]}):book(url,...args);
  const admin=await login("affes.zied","private"),vp=await login("adem.bahri");
  const clientId="123456789-testfixture.apps.googleusercontent.com";
@@ -57,6 +64,8 @@ const login=(name,password="group",code)=>run("","login",{email:name+"@aiesec.ne
  await run(admin,"viewer",{...viewer,departments:[]},400);
  await run(admin,"viewer",{...viewer,email:"other@gmail.com"},400);
  const directory=await run(admin,"viewer",viewer);
+ assert.equal(directory.welcome,"sent");
+ assert.deepEqual(emails,[member.email,viewer.email]);
  const guest=directory.team.people.find(p=>p.email===viewer.email);
  const signin={credential:await token({email:viewer.email})};
  const cookie=await run(challenge,"googleLogin",signin);
@@ -81,7 +90,9 @@ const login=(name,password="group",code)=>run("","login",{email:name+"@aiesec.ne
  await run(admin,"access",{person:guest.id,disabled:true});
  await run(detailCookie,"read",{},401);
  await run(challenge,"googleLogin",signin,403);
+ assert.equal(emails.length,2);
  await run(admin,"access",{person:guest.id,disabled:false});
+ assert.equal(emails.length,3);
  await run(challenge,"googleLogin",signin);
  await run(admin,"access",{person,disabled:true});
  await run(account,"read",{},401);
