@@ -687,11 +687,50 @@ function updatePlanning(){
 $("form").addEventListener("change",e=>{if(e.target.name==="outcome")updatePlanning()});
 
 
+async function initGoogle(){
+ if(window.BCX_LOCAL||window.BCX_BOUND||live||$("googleButton").childElementCount)return;
+ try{
+   const {clientId,nonce}=await remote("googleConfig");
+   if(!clientId||live)return;
+   if(!window.google?.accounts?.id)await new Promise((resolve,reject)=>{
+     const script=document.createElement("script");
+     script.src="https://accounts.google.com/gsi/client";
+     script.async=true;script.onload=resolve;script.onerror=reject;
+     document.head.append(script);
+   });
+   const id=window.google.accounts.id;
+   id.initialize({client_id:clientId,nonce,auto_select:false,callback:async response=>{
+     if(live||$("submitLogin").disabled)return;
+     $("submitLogin").disabled=true;
+     $("loginError").textContent="Signing in with Google…";
+     try{
+       const next=await remote("googleLogin",{credential:response.credential});
+       member=next.member;state=next;live=true;
+       $("password").value="";$("loginError").textContent="";
+       switchView(7);
+     }catch(err){$("loginError").textContent=err.message;}
+     finally{$("submitLogin").disabled=false;}
+   }});
+   $("googleAccess").hidden=false;
+   id.renderButton($("googleButton"),{theme:"outline",size:"large",text:"signin_with",shape:"pill",width:Math.min(400,Math.floor($("email").getBoundingClientRect().width)||320)});
+ }catch{$("googleAccess").hidden=true;}
+}
+async function googleSetup(){
+ const {clientId}=await remote("googleConfig");
+ modal("Google sign-in",`<p>Only active team accounts can sign in. Use a Web application client from <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Google Auth Platform</a>.</p>
+ <p>Authorized JavaScript origins</p><p>https://bcx-connect-thyna.vercel.app<br>https://bcx-partner-desk.vercel.app</p>
+ ${field("clientId",clientId,"text","Public Google client ID")}
+ <p>Never enter a client secret. Clear the ID to turn Google sign-in off. Password login stays available.</p>`,async v=>{
+   await remote("googleSetup",{clientId:v.clientId.trim()});
+ },"Save Google settings");
+}
+
+
 function workspace(){
  if(window.BCX_LOCAL)return modal("Offline copy","Edits in this file stay on this device.");
  if(live){
    if(state.role!=="Admin")return modal("Team workspace",`<p>Signed in as ${esc(member)} · ${esc(profileTitle())}</p>${btn("My calendar","calendar")} ${btn("Sign out","logout")}`);
-   modal("Team workspace",`<p>Signed in as ${esc(member)}. Changes save automatically to Google Sheets.</p><p class="sub"><a href="${esc(state.sheet)}" target="_blank" rel="noopener">Open workbook ↗</a></p>${btn("My calendar","calendar")} ${btn("Sign out","logout")}`);
+   modal("Team workspace",`<p>Signed in as ${esc(member)}. Changes save automatically to Google Sheets.</p><p class="sub"><a href="${esc(state.sheet)}" target="_blank" rel="noopener">Open workbook ↗</a></p>${btn("Google sign-in","googleSetup")} ${btn("My calendar","calendar")} ${btn("Sign out","logout")}`);
    return;
  }
  }
@@ -775,7 +814,8 @@ document.addEventListener("click",async e=>{
  case "ics":downloadMeeting(id);break;
  case "schedule":outreach(r,"Meeting",true);break;
  case "workspace":workspace();break;
- case "logout":teamVP="";await remote("logout");member="";live=false;state=localState();$("dialog").close();switchView(0);break;
+ case "googleSetup":await googleSetup();break;
+ case "logout":teamVP="";await remote("logout");window.google?.accounts?.id?.disableAutoSelect();$("googleButton").replaceChildren();$("googleAccess").hidden=true;member="";live=false;state=localState();$("dialog").close();switchView(0);initGoogle();break;
  case "goal":{
  const t=state.targets.find(x=>x.Department===id);
  modal(id+" · "+t["Department owner"],'<div class="fields">'+field("Signed target",t["Signed target"],"number")+'</div>',v=>saveRecord("targets",t,{...t,...v}));break;
@@ -825,7 +865,7 @@ if(!window.BCX_LOCAL){
    member=next.member;state=next;live=true;
    switchView(7);
  }).catch(error=>{if(error.status!==401&&location.protocol!=="file:")$("loginError").textContent="Unable to restore your session. Sign in to reconnect.";})
- .finally(()=>{button.disabled=false;});
+ .finally(()=>{button.disabled=false;if(!live)initGoogle();});
 }
 
 

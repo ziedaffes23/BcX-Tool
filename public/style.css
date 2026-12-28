@@ -920,3 +920,8 @@ body,#login{background:radial-gradient(ellipse at 12% 0%,#39445a,transparent 72%
 .lane .dealItem button.stageMove:hover{background:#46566e}
 #form .proposalFlag{display:flex;align-items:center;gap:10px}
 #form .proposalFlag input{width:18px;height:18px;min-height:0;accent-color:#ff2c2c;flex:none}
+#googleAccess[hidden]{display:none}
+#googleAccess{margin:20px 0 14px}
+#googleButton{display:flex;justify-content:center;min-height:40px;color-scheme:light}
+.loginOr{display:flex;align-items:center;gap:12px;font-size:12px;color:#c5ccda;margin:20px 0 0}
+.loginOr:before,.loginOr:after{content:"";height:1px;background:#ffffff29;flex:1}

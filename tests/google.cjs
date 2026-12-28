@@ -1,0 +1,53 @@
+const assert=require('node:assert/strict'),crypto=require("node:crypto");
+const path=require("node:path");
+const dir=path.resolve(__dirname,"..");
+const lib=require.resolve("@vercel/blob",{paths:[dir]});
+let value=null,version=0;
+class BlobPreconditionFailedError extends Error {}
+let conflictOnce=false;
+require.cache[lib]={exports:{
+ BlobPreconditionFailedError,head:async()=>({etag:version}),
+ get:async()=>value?{stream:value,blob:{etag:version}}:null,
+ put:async(_,v,opt)=>{if(conflictOnce){conflictOnce=false;throw new BlobPreconditionFailedError()}assert.equal(opt.access,"private");assert.equal(opt.ifMatch,version||undefined);value=v;version++}
+}};
+const handler=require(dir+"/api/crm.js");
+const auth=p=>({salt:"salt",passwordHash:crypto.scryptSync(p,"salt",64).toString("hex")});
+process.env.BCX_TEAM_AUTH=JSON.stringify({...auth("group"),secret:"dummy",users:["adem.bahri","fatmaguermazi","affes.zied","abderrahmen.louhichi"].map(email=>({email:email+"@aiesec.net",key:"mock"}))});
+process.env.BCX_ADMIN_AUTH=JSON.stringify(auth("private"));
+process.env.BCX_SCRIPT_URL="mock";
+global.fetch=async()=>({json:async()=>({data:{member:"dummy",partners:[{ID:"test"}],targets:[],activities:[]}})});
+async function run(cookie,action,p={},code=200){
+ let status=200,data,session;
+ await handler({method:"POST",headers:{cookie,"content-type":"application/json"},body:{action,...p}},{
+ setHeader:(k,v)=>{if(k==="Set-Cookie")session=(Array.isArray(v)?v[1]:v).split(";")[0]},status(s){status=s;return this},json(d){data=d}
+ });
+ assert.equal(status,code,action+" "+data.error+" "+status);
+ return session||data.data;
+}
+const login=(name,password="group",code)=>run("","login",{email:name+"@aiesec.net",password},code);
+(async()=>{
+ const {generateKeyPair,exportJWK,SignJWT}=await import('jose');
+ const {privateKey,publicKey}=await generateKeyPair('RS256');
+ const jwk={...await exportJWK(publicKey),kid:'fixture',alg:'RS256'};
+ const book=global.fetch;
+ global.fetch=async(url,...args)=>String(url)==="https://www.googleapis.com/oauth2/v3/certs"?Response.json({keys:[jwk]}):book(url,...args);
+ const admin=await login("affes.zied","private"),vp=await login("adem.bahri");
+ const clientId="123456789-testfixture.apps.googleusercontent.com";
+ await run(vp,"googleSetup",{clientId},403);
+ await run(admin,"googleSetup",{clientId:"bad"},400);
+ await run(admin,"googleSetup",{clientId});
+ const challenge=await run("","googleConfig");
+ const nonce=challenge.split("=")[1];
+ const token=(overrides={})=>new SignJWT({sub:"test",email:"adem.bahri@aiesec.net",email_verified:true,hd:"aiesec.net",nonce,aud:clientId,iss:"https://accounts.google.com",exp:Math.floor(Date.now()/1000)+90,...overrides}).setProtectedHeader({alg:"RS256",kid:"fixture"}).setIssuedAt().sign(privateKey);
+ const credential=await token();
+ const session=await run(challenge,"googleLogin",{credential,role:"Admin"});
+ assert.equal((await run(session,"read")).role,"VP");
+ for(const overrides of [{aud:"other"},{email_verified:false},{iss:"other"},{nonce:"other"},{hd:"wrong"},{exp:1}])
+   await run(challenge,"googleLogin",{credential:await token(overrides)},401);
+ await run("","googleLogin",{credential},401);
+ await run(challenge,"googleLogin",{credential:await token({email:"unknown@aiesec.net"})},403);
+ await run(admin,"removeUser",{person:"u0"});
+ await run(challenge,"googleLogin",{credential},403);
+ await run(session,"read",{},401);
+ console.log("PASS Google sign-in, role, email, expiry, issuer, nonce, audience, account restrictions");
+})();

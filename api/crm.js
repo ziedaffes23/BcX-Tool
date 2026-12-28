@@ -322,6 +322,31 @@ async function feed(req,res,store,config,endpoint){
 
 // Only the organizer's standalone Apps Script holds the preimage of this public fingerprint.
 const invitationFingerprint="d6be95a13ebed4e7a6a42e488e8d9ada10467134c5efd04175705e3aff8035b5";
+const nonceName="__Host-bcx-google";
+const nonceCookie=value=>nonceName+"="+value+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+(value?600:0);
+let googleKeys;
+async function googleUser(req,credential,audience,users){
+ const nonce=req.headers.cookie?.split(/; */).find(v=>v.startsWith(nonceName+"="))?.slice(nonceName.length+1);
+ check(audience&&nonce&&/^[a-f0-9]{64}$/.test(nonce)&&typeof credential==="string"&&credential.length<12000,"Refresh the page and try Google sign-in again.",401);
+ let claims;
+ try{
+   const {createRemoteJWKSet,jwtVerify}=await import("jose");
+   googleKeys??=createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"));
+   claims=(await jwtVerify(credential,googleKeys,{
+     algorithms:["RS256"],issuer:["https://accounts.google.com","accounts.google.com"],audience,
+     requiredClaims:["email","sub","exp","iat","nonce"],maxTokenAge:"10m",clockTolerance:5
+   })).payload;
+ }catch{check(false,"Google sign-in could not be verified. Try again or use your password.",401);}
+ const email=String(claims.email).toLowerCase();
+ check(claims.nonce===nonce&&claims.email_verified===true&&(!claims.azp||claims.azp===audience)&&
+   (email.endsWith("@gmail.com")||claims.hd&&email.endsWith("@"+String(claims.hd).toLowerCase())),
+   "Use your verified team Google account or sign in with your password.",401);
+ const account=users.find(x=>x.email===email&&!x.disabled);
+ check(account,"This account does not have active BcX access. Contact Zied.",403);
+ return account;
+}
+
+
 async function invitationJobs(store,p,endpoint){
  const sent=p.sent;
  check(Array.isArray(sent)&&sent.length<=20&&sent.every(id=>typeof id==="string"&&/^bcx-[a-f0-9]{64}$/.test(id)),"Invalid receipt",400);
@@ -376,14 +401,32 @@ module.exports = async function handler(req,res) {
       console.info("BcX organizer connected",data.jobs.length);
       return res.json({data});
     }
-    const login=payload.action==="login";
+    const googleLogin=payload.action==="googleLogin";
+    const login=googleLogin||payload.action==="login";
     if(payload.action==="logout"){
       cookie(res,"",0);
       return res.json({data:{signedOut:true}});
     }
     const store=await directory(config);
     let user=currentUser(req,config,store.users);
-    if(login){
+    if(payload.action==="googleConfig"){
+      const clientId=store.db.googleClientId||"";
+      if(!clientId||user)return res.json({data:{clientId}});
+      const nonce=randomBytes(32).toString("hex");
+      res.setHeader("Set-Cookie",nonceCookie(nonce));
+      return res.json({data:{clientId,nonce}});
+    }
+    if(payload.action==="googleSetup"){
+      check(user?.role==="Admin");
+      const id=payload.clientId;
+      check(typeof id==="string"&&(!id||/^\d{3,30}-[a-z0-9_-]{8,120}\.apps\.googleusercontent\.com$/i.test(id)),"Enter the public web client ID ending in .apps.googleusercontent.com.",400);
+      store.db.googleClientId=id;
+      await persist(store);
+      return res.json({data:{saved:true}});
+    }
+    if(googleLogin){
+      user=await googleUser(req,payload.credential,store.db.googleClientId,store.users);
+    }else if(login){
       const email=String(payload.email||"").trim().toLowerCase();
       const password=String(payload.password||"");
       if(password.length>256)return fail(400,"Password too long.");
@@ -412,7 +455,8 @@ module.exports = async function handler(req,res) {
     const body={data:await operate(store,user,login?{action:"read"}:payload,endpoint,config)};
     if(login){
       const value=user.id+"."+(Date.now()+ttl*1000);
-      cookie(res,value+"."+signature(config,value+"."+(user.version||"1")),ttl);
+      if(googleLogin)res.setHeader("Set-Cookie",[nonceCookie(""),cookieName+"="+value+"."+signature(config,value+"."+(user.version||"1"))+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+ttl]);
+      else cookie(res,value+"."+signature(config,value+"."+(user.version||"1")),ttl);
     }
     return res.json(body);
   }catch(error){
