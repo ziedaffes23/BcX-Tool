@@ -688,50 +688,45 @@ $("form").addEventListener("change",e=>{if(e.target.name==="outcome")updatePlann
 
 
 async function initGoogle(){
- if(window.BCX_LOCAL||window.BCX_BOUND||live||$("googleButton").childElementCount)return;
- try{
-   const box=$("googleAccess"),button=$("googleButton");
-   box.hidden=false;
-   button.textContent="Checking Google sign-in…";
-   const {clientId,nonce}=await remote("googleConfig");
-   if(!clientId||live){button.textContent="";box.hidden=true;return;}
-   button.textContent="Loading Google sign-in…";
-   if(!window.google?.accounts?.id)await new Promise((resolve,reject)=>{
-     const script=document.createElement("script");
-     script.src="https://accounts.google.com/gsi/client";
-     const timer=setTimeout(reject,15000);
-     script.async=true;script.onload=()=>{clearTimeout(timer);resolve()};script.onerror=()=>{clearTimeout(timer);reject()};
-     document.head.append(script);
-   });
-   const id=window.google.accounts.id;
-   id.initialize({client_id:clientId,nonce,auto_select:false,callback:async response=>{
-     if(live||$("submitLogin").disabled)return;
-     $("submitLogin").disabled=true;
-     $("loginError").textContent="Signing in with Google…";
-     try{
-       const next=await remote("googleLogin",{credential:response.credential});
-       member=next.member;state=next;live=true;
-       $("password").value="";$("loginError").textContent="";
-       switchView(7);
-     }catch(err){$("loginError").textContent=err.message;}
-     finally{$("submitLogin").disabled=false;}
-   }});
-   $("googleAccess").hidden=false;
-   button.replaceChildren();
-   id.renderButton($("googleButton"),{theme:"outline",size:"large",text:"signin_with",shape:"pill",width:Math.min(400,Math.floor($("email").getBoundingClientRect().width)||320)});
- }catch{
-   const button=$("googleButton"),retry=document.createElement("button");
-   retry.type="button";
-   retry.textContent=button.textContent.startsWith("Checking")?"Retry Google connection":"Retry loading Google sign-in";
-   retry.onclick=()=>{button.replaceChildren();initGoogle()};
-   button.replaceChildren(retry);
- }
-
+ if(window.BCX_LOCAL||window.BCX_BOUND||live)return;
+ const box=$("googleAccess"),button=$("googleButton");
+ box.hidden=false;
+ const start=document.createElement("button");
+ start.type="button";
+ start.style.cssText="display:flex;align-items:center;justify-content:center;gap:12px;width:100%;background:white;color:#1f1f1f;border-radius:24px;font-size:15px;font-weight:600;padding:13px";
+ start.innerHTML='<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.21 3.32v2.76h3.57c2.09-1.92 3.28-4.75 3.28-8.09Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.76c-.98.66-2.23 1.05-3.71 1.05a6.6 6.6 0 0 1-6.16-4.56H2.15v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.84 14.07a6.65 6.65 0 0 1 0-4.14V7.09H2.15a11 11 0 0 0 0 9.82Z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.2 1.64l3.15-3.15A10.56 10.56 0 0 0 12 1a11 11 0 0 0-9.85 6.09l3.69 2.84A6.6 6.6 0 0 1 12 5.38Z"/></svg>Sign in with Google';
+ button.replaceChildren(start);
+ start.onclick=async()=>{
+   start.disabled=true;
+   $("loginError").textContent="Connecting to Google…";
+   try{
+     const {clientId,nonce}=await remote("googleConfig");
+     if(!clientId||!nonce)throw Error("Google sign-in is unavailable. Refresh or contact Zied.");
+     const state=crypto.randomUUID();
+     sessionStorage.setItem("bcx.signin",state);
+     const params=new URLSearchParams({client_id:clientId,nonce,state,scope:"openid email",response_type:"id_token",redirect_uri:location.origin+"/",prompt:"select_account",hd:"aiesec.net"});
+     location.assign("https://accounts.google.com/o/oauth2/v2/auth?"+params);
+   }catch(err){start.disabled=false;$("loginError").textContent=err.message}
+ };
+}
+window.addEventListener("pageshow",e=>{if(e.persisted&&!live)location.reload()});
+async function restoreAccount(){
+ const params=new URLSearchParams(location.hash.slice(1));
+ if(!params.has("id_token")&&!params.has("error"))return remote("read");
+ history.replaceState(null,"","/");
+ const expected=sessionStorage.getItem("bcx.signin");
+ sessionStorage.removeItem("bcx.signin");
+ if(!expected||params.get("state")!==expected)throw Error("Google sign-in expired. Try again.");
+ if(!params.get("id_token"))throw Error("Google sign-in was cancelled or denied. Try again.");
+ $("loginError").textContent="Checking team access…";
+ const account=await remote("googleLogin",{credential:params.get("id_token")});
+ $("loginError").textContent="";
+ return account;
 }
 async function googleSetup(){
  const {clientId}=await remote("googleConfig");
  modal("Google sign-in",`<p>Only active team accounts can sign in. Use a Web application client from <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Google Auth Platform</a>.</p>
- <p>Authorized JavaScript origins</p><p>https://bcx-connect-thyna.vercel.app<br>https://bcx-partner-desk.vercel.app</p>
+ <p>Authorized redirect URLs (include the final slash)</p><p>https://bcx-connect-thyna.vercel.app/<br>https://bcx-partner-desk.vercel.app/</p>
  ${field("clientId",clientId,"text","Public Google client ID")}
  <p>Never enter a client secret. Clear the ID to turn Google sign-in off. Google-only users will lose access until you re-enable it or set passwords.</p>`,async v=>{
    await remote("googleSetup",{clientId:v.clientId.trim()});
@@ -874,10 +869,10 @@ render();
 if(!window.BCX_LOCAL){
  const button=$("submitLogin");
  button.disabled=true;
- remote("read").then(next=>{
+ restoreAccount().then(next=>{
    member=next.member;state=next;live=true;
    switchView(7);
- }).catch(error=>{if(error.status!==401&&location.protocol!=="file:")$("loginError").textContent="Unable to restore your session. Sign in to reconnect.";})
+ }).catch(error=>{if(error.status!==401||$("loginError").textContent)$("loginError").textContent=error.message;;})
  .finally(()=>{button.disabled=false;if(!live)initGoogle();});
 }
 
