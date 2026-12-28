@@ -65,7 +65,7 @@ function ownWork(r){
  return !live||state.role==="VP"&&r.Owner===member||fieldTeam()&&r.delegate===state.team.self;
 }
 function mayDelegate(r){
- return live&&r.Owner&&(state.role==="Admin"||state.role==="VP"&&r.Owner===member||state.role==="Team leader");
+ return live&&state.permissions?.team!==false&&r.Owner&&(state.role==="Admin"||state.role==="VP"&&r.Owner===member||state.role==="Team leader");
 }
 function assignmentControl(r){
  return mayDelegate(r)?btn(r.delegateName?"Reassign · "+r.delegateName:"Assign to member","delegate",r.ID,"delegate"):r.delegateName?`<small>${esc(r.delegateName)}</small>`:"";
@@ -253,7 +253,7 @@ function directory(){
  rows=rows.filter(r=>(!owner||(r.Owner||"Unassigned")===owner)&&(!dept||r.Department===dept)&&(!stage||(funnel(r)&&(!r["Funnel Stage"]||r["Funnel Stage"]==="LEAD")?"CONTACTED":r["Funnel Stage"])===stage)&&[r.Name,r.Email,r.Phone,r.City,r.Field,r.Owner,r.delegateName].join(" ").toLowerCase().includes(query.toLowerCase()));
  const dates=view===2?dateChoices(rows):"";if(view===2)rows=rows.filter(r=>inRange(r,overdueOnly?"late":scheduleRange));page=Math.min(page,Math.max(0,Math.ceil(rows.length/15)-1));
  return `<div class="panel"><div class="row spread"><h2>${overdueOnly?"Overdue follow-ups":["Ready for outreach","Contacted partners","Next actions"][view]} <span class="count">${rows.length}</span></h2><div class="buttons">${compact()?"":view===0?`<div class="segmented">${btn("Focus","mode","focus",mode==="focus"?"chosen":"")}${btn("List","mode","list",mode==="list"?"chosen":"")}</div>`:""}${!compact()&&view===1?`<div class="segmented">${["board","list"].map(x=>btn(x==="board"?"Board":"List","layout",x,x===layout?"chosen":"")).join("")}</div>`:""}${btn("Refresh","refresh")}</div></div>
- <div class="toolbar"><div class="searchbox">${icon("search")}<input id="query" aria-label="Search partners" value="${esc(query)}" placeholder="Search names, phone, email, city…"></div>${fieldTeam()?"":filters("All VPs","owner",["Unassigned",...PEOPLE],owner)}${filters("Departments","dept",baseTargets.map(t=>t.Department),dept)}${view===1?filters("Stages","stage",Object.keys(stages).slice(1),stage):""}</div>${dates}${query||owner||dept||stage?'<div class="filterReset"><span>'+rows.length+' matching partners</span>'+btn("Clear filters","clear")+'</div>':""}
+ <div class="toolbar"><div class="searchbox">${icon("search")}<input id="query" aria-label="Search partners" value="${esc(query)}" placeholder="Search names, phone, email, city…"></div>${fieldTeam()?"":filters("All VPs","owner",["Unassigned",...vpNames()],owner)}${filters("Departments","dept",baseTargets.map(t=>t.Department),dept)}${view===1?filters("Stages","stage",Object.keys(stages).slice(1),stage):""}</div>${dates}${query||owner||dept||stage?'<div class="filterReset"><span>'+rows.length+' matching partners</span>'+btn("Clear filters","clear")+'</div>':""}
  ${compact()?phoneCards(rows.slice(page*15,page*15+15)):view===0&&mode==="focus"&&rows.length?spotlight(rows.slice(page*15,page*15+15)):view===1&&layout==="board"&&rows.length?board(rows):view===2?agenda(rows.slice(page*15,page*15+15)):`<div class="scroll"><table><thead><tr><th>Partner</th><th>Contact</th><th>Assigned VP / teammate</th>${view?"<th>Latest activity</th><th>Next date</th>":"<th>Dept.</th>"}<th>Outreach</th></tr></thead><tbody>${rows.slice(page*15,page*15+15).map(row).join("")}</tbody></table></div>`}
  ${rows.length?"":emptyView()}
  <div class="bottom" style="display:${rows.length>15&&!(view===1&&!compact()&&layout==="board")?"flex":"none"}"><span>Page ${page+1} of ${Math.max(1,Math.ceil(rows.length/15))}</span><div>${page?btn("Previous","prev"):""} ${rows.length>(page+1)*15?btn("Next","next"):""}</div></div></div>`;
@@ -295,7 +295,7 @@ function goalRows(targets,partners){
  }).join("")}</section>`;
 }
 function teamTable(items){
- const rows=PEOPLE.map((name,i)=>{
+ const rows=vpNames().map((name,i)=>{
    const assigned=state.partners.filter(r=>r.Owner===name);
    const entries=items.filter(e=>e["Responsible VP"]===name);
    const numbers=[assigned.length,entries.filter(e=>e.Type==="Cold call").length,entries.filter(e=>e.Type==="Email").length,entries.filter(e=>e.Type.endsWith("Meeting")&&!e.meeting).length,assigned.filter(won).length];
@@ -367,8 +367,8 @@ function userPage(){
  return `<section class="surface accounts"><div class="split"><h2>Workspace access</h2>${btn("Refresh","refresh")}</div>
  <p class="guide">New and restored accounts receive a welcome email with the Google sign-in link. Revoking access signs them out on their next request and keeps their work.</p>
  ${people.map(p=>`<div class="account"><div class="identity"><b class="avatar shade0">${initials(p.name)}</b><div><strong>${esc(p.name)}</strong><small>${esc(p.email)}</small></div></div>
- <div><b>${p.role==="Viewer"?"LCVP · Read only":p.role==="Admin"?"LCVP IM · Admin":esc(p.role)}</b><small>${p.disabled?"Access revoked":p.departments?.join(" · ")||esc(people.find(x=>x.id===(p.leader||p.vp))?.name||"Active")}</small></div>
- <div class="buttons">${p.role==="Admin"?"Protected":(p.role==="Viewer"?btn("Edit dashboard","viewer",p.id):["Member","Team leader"].includes(p.role)?btn("Edit profile","editMember",p.id):"")+btn(p.disabled?"Restore access":"Revoke access","access",p.id,p.disabled?"primary":"textAction")+(p.disabled&&["Member","Team leader"].includes(p.role)?btn("Delete","removeUser",p.id):"")}</div></div>`).join("")}</section>`;
+ <div><b>${p.role==="Viewer"?"LCVP · Read only":p.role==="Admin"?"LCVP IM · Admin":esc(p.role)}</b><small>${p.disabled?"Access revoked":p.department||p.departments?.join(" · ")||esc(people.find(x=>x.id===(p.leader||p.vp))?.name||"Active")}</small></div>
+ <div class="buttons">${p.role==="Admin"?"Protected":(p.role==="VP"?btn("Permissions","newOfficer",p.id):p.role==="Viewer"?btn("Edit dashboard","viewer",p.id):["Member","Team leader"].includes(p.role)?btn("Edit profile","editMember",p.id):"")+btn(p.disabled?"Restore access":"Revoke access","access",p.id,p.disabled?"primary":"textAction")+(p.disabled&&["Member","Team leader"].includes(p.role)?btn("Delete","removeUser",p.id):"")}</div></div>`).join("")}</section>`;
 }
 function viewerPage(){
  const options=[[7,"Overview"],...(state.details?[[1,"Partner details"]]:[]),...(state.activity?[[3,"Activity"]]:[])];
@@ -376,7 +376,7 @@ function viewerPage(){
  const label=options.find(([i])=>i===view)[1];
  $("crumb").textContent=label;
  document.querySelector("nav").innerHTML=options.map(([i,title])=>btn(title,"view",i,view===i?"active":"")).join("");
- const head=`<div class="head"><div><p class="kicker">LCVP · Read only</p><h1>${view===7?"Welcome, "+esc(member.split(" ")[0]):label}</h1></div>${btn("Refresh","refresh")}</div>`;
+ const head=view===7?welcomeBanner(state.summary.map(x=>x.unit).join(" · ")+" · Read only",""):`<div class="head"><div><p class="kicker">LCVP · Read only</p><h1>${view===7?"Welcome, "+esc(member.split(" ")[0]):label}</h1></div>${btn("Refresh","refresh")}</div>`;
  const empty='<p class="surface">No records yet for your departments.</p>';
  $("content").innerHTML=head+(view===7?`<div class="vpTiles">${state.summary.map(d=>`<section class="surface"><div class="split"><h2>${esc(d.unit)}</h2><img width="42" alt="" src="${d.unit==="iGT"?"igt.png":d.unit==="iGV"?"igv.png":"bd.jpg"}"></div><p>Signed partners</p><strong>${d.signed} / ${d.goal||"—"}</strong><progress value="${Math.min(d.signed,d.goal)}" max="${d.goal||1}"></progress><p>${d.goal?Math.round(100*d.signed/d.goal)+"% of goal":"Goal not set"}</p><div class="split"><b>${d.count} partners</b><b>${d.contacted} contacted</b></div></section>`).join("")}</div>`:
  view===1?state.partners.map(p=>`<details class="surface"><summary>${esc(p.Name)} · ${esc(p.Department)} · ${esc(stages[p["Funnel Stage"]]||"Target")}</summary><p>${[p.Owner,p.City,p.Email,p.Phone].filter(Boolean).map(esc).join(" · ")}</p><p>Next follow-up · ${esc(p["Next follow-up"]||"None")}</p></details>`).join("")||empty:
@@ -391,6 +391,10 @@ function teamDialog(action,id){
  const form=content=>`<div class="fields">${content}</div>`;
  const save=async (kind,fields)=>{
    const result=await remote(kind,fields);
+   if(kind==="newOfficer"){
+     state.units=result.team.people.filter(p=>p.role==="VP").map(p=>({department:p.department,name:p.name}));
+     for(const t of state.targets)t["Department owner"]=state.units.find(u=>u.department===t.Department)?.name||"";
+   }
    if(!result.saved)throw Error("Save not confirmed.");
    if(["removeUser","transfer","createMember","editMember"].includes(kind))teamVP="";
    state={...state,team:result.team,partners:state.partners.map(r=>{
@@ -402,10 +406,13 @@ function teamDialog(action,id){
    if(result.welcome)return ()=>{$("notice").textContent=result.welcome==="sent"?"Access granted. Welcome email sent.":"Access granted. Email not confirmed. Share https://bcx-connect-thyna.vercel.app/ directly."};
  };
  if(action==="newOfficer"){
-   const available=[...PEOPLE,"Abderrahmen Louhichi"].filter(name=>!people.some(p=>["VP","LCP"].includes(p.role)&&p.name===name));
-   if(!available.length)return modal("Leadership","All leadership roles are occupied.");
-   return modal("Add partner VP or LCP",field("seat","",["",...available],"Workbook identity",true)+field("email","","email","AIESEC email",true)+"<p>Choose the matching officer. The account will use this name on partner records and receive a welcome email.</p>",v=>save(action,v),"Create account");
+   const available=["iGT","iGV","BD&EwA","LCP"].filter(d=>!people.some(p=>p.department===d||d==="LCP"&&p.role==="LCP"));
+   if(!person&&!available.length)return modal("Leadership","Each department already has an officer. Edit access from Users.");
+   const toggle=(key,title,hint)=>`<label class="aclTick"><input type="checkbox" name="${key}" ${person?.[key]?"checked":""}><span><b>${title}</b><small>${hint}</small></span></label>`;
+   const fields=person?'<h3>'+esc(person.name)+' · '+esc(person.department)+'</h3>':form(field("name","","text","Full name",true)+field("email","","email","AIESEC email",true)+field("department","",["",...available],"Department or LCP",true));
+   return modal(person?"Edit VP permissions":"Add a department VP or LCP",fields+'<section id="vpRights"><p class="guide">Partner VPs can view their department’s partners, manage their own outreach and schedule follow-ups.</p><h3>Additional access</h3>'+toggle("teamAccess","Team management","Assign partners and manage member tasks")+toggle("activity","Activity history","Review call notes and email history")+toggle("performance","Performance","See department goals and results")+'</section><p id="lcpRights" hidden>LCP has committee-wide oversight and goal editing. Only Zied manages access.</p>',v=>save(action,{...v,person:person?.id,teamAccess:!!v.teamAccess,performance:!!v.performance,activity:!!v.activity}),person?"Save permissions":"Create and send welcome");
  }
+
  if(action==="access")return modal((person.disabled?"Restore":"Revoke")+" access",`<p>${esc(person.name)} · ${esc(person.email)}</p><p>${person.disabled?"This account will receive a welcome email and can sign in again with Google.":"Access ends on the next request. All saved work stays in place."}${!person.disabled&&person.role==="VP"?" This also pauses their team's workspace until you restore access or transfer the team.":""}</p>`,()=>save("access",{person:id,disabled:!person.disabled}),person.disabled?"Restore access":"Revoke access");
  const identity=()=>field("name",person?.name||"","text","Full name",true)+field("email",person?.email||"","email","AIESEC email",true);
  if(action==="viewer"){
@@ -520,11 +527,14 @@ function orbitPanel(items){
  return `<button class="orbitPanel" data-action="view" data-id="3"><div class="orb"><div><small>Last ${period} days</small><strong>${items.length}</strong><span>Activities</span></div></div><div class="orbKeys">${nums.map(([symbol,label,n])=>`<span><i>${icon(symbol)}</i>${n}<small>${label}</small></span>`).join("")}</div></button>`;
 }
 
+function vpNames(){
+ return state.units?state.units.map(u=>u.name):PEOPLE;
+}
 function welcomeIdentity(){
  const first=(member||"").trim().split(/\s+/)[0];
  const vp=fieldTeam()?state.team.manager:member;
- const dept=baseTargets.find(t=>t["Department owner"]===vp)?.Department;
- const unit=state.role==="Admin"?"IM":state.role==="LCP"?"LC Thyna":dept||"LC Thyna";
+ const dept=state.units?.find(u=>u.name===vp)?.department||baseTargets.find(t=>t["Department owner"]===vp)?.Department;
+ const unit=state.role==="Viewer"?"LC Thyna":state.role==="Admin"?"IM":state.role==="LCP"?"LC Thyna":dept||"LC Thyna";
  return {first,unit,vp};
 }
 function profileTitle(){
@@ -544,12 +554,11 @@ function welcomePage(){
  const tasks=state.team.tasks.filter(t=>t.status!=="Done");
  const meetings=myMeetings();
  const cards=[["Target list",fieldTeam()&&!lead?"My targets":"Target list",targets],["Sales funnel","In the funnel",open],["Follow-ups","Follow-ups",follow]];
- const primary=lcp||manager?btn("Performance","view",4):btn(lead?"My team":"My tasks","view",5);
+ const primary=manager&&state.permissions?.performance===false?btn("My targets","view",0):lcp||manager?btn("Performance","view",4):btn(lead?"My team":"My tasks","view",5);
  const scope=lcp?"LC overview":manager?"Your department":lead?"Your team":"Assigned to you";
  const next=follow.slice(0,4).map(r=>`<button data-action="detail" data-id="${esc(r.ID)}"><strong>${esc(r.Name)}</strong><span>${esc(r.delegateName||r.Owner)}</span><small>${isOverdue(r)?"Overdue · ":""}${esc(r["Next follow-up"])}</small></button>`).join("");
  const list=lcp?baseTargets.map(t=>`<div class="unitRow">${badgeArt(t.Department)}<strong>${esc(t.Department)}</strong><span>${esc(t["Department owner"])}</span></div>`).join(""):meetings.slice(0,3).map(e=>`<button data-action="calendar"><strong>${esc(e.title)}</strong><span>${esc(localMeetingTime(e))}</span></button>`).join("");
  return `<div class="welcome">
- <div class="split startLine"><h1>Welcome back, <strong>${esc(first)}</strong></h1>${lcp?btn("Performance","view",4):btn("My calendar","calendar")}</div>
  <div class="startGrid">
  ${welcomeBanner(lcp?"LC-wide partnership performance.":targets.length+" "+(targets.length===1?"target":"targets")+" awaiting first contact.",primary)}
  <div class="shortlist">${cards.map(([key,label,data],i)=>`<button data-action="homeList" data-id="${i}"><i>${icon(key)}</i><span>${label}</span><b>${data.length}</b>${icon("detail")}</button>`).join("")}</div>
@@ -559,11 +568,11 @@ function welcomePage(){
  </div></div>`;
 }
 function welcomeBanner(message,action){
- const {unit}=welcomeIdentity();
- const logo=unit==="IM"?'<img src="im.png" alt="" class="im">':unit==="LC Thyna"?'<img src="lc-thyna.png" alt="">':badgeArt(unit);
- return `<section class="hero welcomeHero"><div><div class="unitBadge">${logo}<span><b>${esc(profileTitle())}</b><em>LC THYNA &nbsp; · &nbsp; 27.28</em></span></div><h2>BcX Connect</h2><p>${esc(message)}</p>${action}</div>${mascot()}</section>`;
+ const {unit,first}=welcomeIdentity();
+ const logo=unit==="IM"?'<img src="im.png" alt="IM">':unit==="LC Thyna"?'<img src="lc-thyna.png" alt="">':badgeArt(unit);
+ const day=new Date().toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",timeZone:"Africa/Tunis"});
+ return `<section class="dayHero"><div class="dayIntro"><div class="dayRole">${logo}<div><b>${esc(profileTitle())}</b><small>LC THYNA · 27.28</small></div></div><p>${esc(day)}</p><h1>Welcome, ${esc(first)}<span>.</span></h1><div class="dayMessage">${esc(message)}</div><div class="buttons">${action}${state.role==="Admin"?btn("Manage goals","goals"):state.role==="Viewer"?btn("Refresh","refresh"):btn("My calendar","calendar")}</div></div><div class="dayArt">${mascot()}</div></section>`;
 }
-
 
 function overview(){
  const rows=state.partners.filter(r=>r.ID);
@@ -597,7 +606,6 @@ function overview(){
  const stats=[["Target list","All partners",rows.length,"allPartners",""],["Sales funnel","Open deals",active.length,"openDeals",""],["Signed","Signed",signed,"metric","3"],["Members","Members",members.length,"view","5"]];
  const feed=[...tasks.flatMap(t=>t.updates.map(u=>({at:u.at,name:u.by,label:u.status+" · "+t.title,action:"manage",id:t.id}))),...state.activities.filter(valid).map(e=>({at:e["Recorded at"],name:e.Actor||e["Responsible VP"],label:e.Type+" · "+e.Partner,action:"detail",id:e["Partner ID"]}))].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,6);
  return `<div class="overview">
- <div class="salute"><h1>Welcome back, <strong>${esc(welcomeIdentity().first)}</strong></h1><div class="buttons">${btn("Refresh","refresh")}${btn("Manage goals","goals","","primary")}</div></div>
  <div class="hub">
  ${welcomeBanner(missing.length?missing.length+" department "+(missing.length===1?"goal needs":"goals need")+" a target.":signed+" of "+quota+" partnerships signed.",btn("Performance","view",4))}
  <div class="shortlist">${stats.slice(0,3).map(([key,label,value,action,id])=>`<button data-action="${action}" data-id="${id}"><i>${icon(key)}</i><span>${label}</span><b>${value}</b>${icon("detail")}</button>`).join("")}</div>
@@ -636,7 +644,7 @@ function render(){
  document.querySelector(".find").hidden=state.role==="Viewer";
  $("syncStatus").textContent="";
  if(state.role==="Viewer")return viewerPage();
- const tabs=fieldTeam()?[0,1,2,3,5]:state.role==="Admin"?[7,4,0,1,2,3,5,6]:state.role==="LCP"?[7,4,0,1,2,3,5]:state.role==="VP"?[0,1,2,3,4,5]:[0,1,2,3,4];
+ const tabs=fieldTeam()?[0,1,2,3,5]:state.role==="Admin"?[7,4,0,1,2,3,5,6]:state.role==="LCP"?[7,4,0,1,2,3,5]:state.role==="VP"?[0,1,2,...(state.permissions?.activity===false?[]:[3]),...(state.permissions?.performance===false?[]:[4]),...(state.permissions?.team===false?[]:[5])]:[0,1,2,3,4];
  if(live&&!tabs.includes(7))tabs.unshift(7);
  if(!tabs.includes(view)){view=tabs[0];$("crumb").textContent=views[view];}
  document.querySelector("nav").innerHTML=tabs.map(i=>(i===0?'<small>Pipeline</small>':i===5&&tabs.length>1?'<small>Team</small>':"")+btn(fieldTeam()&&i===0?"My targets":state.role==="Member"&&i===5?"My tasks":views[i],"view",i,view===i?"active":"")).join("");
@@ -646,7 +654,7 @@ function render(){
  }
  $("content").dataset.view=view;
  $("syncStatus").textContent=live?state.role==="Admin"?"Google Sheets connected":"": "Device only";
- if(view===7){$("content").innerHTML=shortcuts()+(["Admin","LCP"].includes(state.role)?overview():welcomePage());return;}
+ if(view===7){$("content").innerHTML=(["Admin","LCP"].includes(state.role)?overview():welcomePage());document.querySelector(".dayHero")?.insertAdjacentHTML("afterend",shortcuts());return;}
  if(view>=5){
    const title=view===6?"Users":state.role==="Member"?"My tasks":state.role==="Team leader"?"My team":"Members";
    $("content").innerHTML=`<div class="head"><div><p class="kicker">${view===6?"Administration":"Team workspace"}</p><h1>${title}</h1></div>${state.role==="Admin"?'<div class="buttons">'+(view===6?btn("Add VP or LCP","newOfficer")+btn("Add read-only VP","viewer"):"")+btn("Add team member","createMember","","primary")+"</div>":""}</div>${view===6?userPage():teamPage()}`;
@@ -663,7 +671,8 @@ function render(){
 }
 function edit(r,assignOnly=false,resume=""){
  const record=r||{ID:crypto.randomUUID(),Status:"ACTIVE","Funnel Stage":"LEAD",Priority:"MEDIUM",...(live&&state.role==="VP"?{Owner:member,Department:welcomeIdentity().unit}:{})};
- const entries={Field:["","Languages","Marketing","IT","Healthcare","Finance","Business","Environmental","Others","Architecture","Travel","Insurance","coworking space","training space"],Owner:["",...PEOPLE],Department:["",...baseTargets.map(t=>t.Department)],Priority:["","LOW","MEDIUM","HIGH"],"Funnel Stage":Object.keys(stages).slice(1),"Next follow-up":"date",Notes:"area","Pain Points":"area"};
+ const entries={Field:["","Languages","Marketing","IT","Healthcare","Finance","Business","Environmental","Others","Architecture","Travel","Insurance","coworking space","training space"],Owner:["",...vpNames()],Department:["",...baseTargets.map(t=>t.Department)],Priority:["","LOW","MEDIUM","HIGH"],"Funnel Stage":Object.keys(stages).slice(1),"Next follow-up":"date",Notes:"area","Pain Points":"area"};
+ if(state.role==="VP"&&state.permissions){entries.Owner=[member];entries.Department=[welcomeIdentity().unit]}
  if(state.role==="Admin")entries["Funnel Stage"]=Object.keys(stages);
  const names=assignOnly?["Owner","Department"]:["Name","Owner","Department","Priority","Phone","Email","City","Field","Next follow-up",...(r&&(funnel(r)||state.role==="Admin")?["Funnel Stage"]:[]),"Pain Points","Notes",...(state.role==="Admin"?["Proposed Solution","Location","AIESEC History","Products/Services","Goals/Motivations","Rejection Reason"]:[])];
  const controls=names.map(h=>field(h,record[h],entries[h]||"text",({Name:"Partner name",Owner:"Responsible VP",City:"Region / city",Field:"Sector",Phone:"Phone number","Funnel Stage":"Sales stage"})[h]||h,h==="Name"||(h==="Owner"&&Boolean(resume))));
@@ -982,8 +991,11 @@ document.addEventListener("input",e=>{
  const pos=e.target.selectionStart;query=e.target.value;page=0;render();$("query").focus();$("query").setSelectionRange(pos,pos);
 });
 document.addEventListener("change",async e=>{
+ if(e.target.name==="department"&&$("vpRights")){
+   $("vpRights").hidden=e.target.value==="LCP";$("lcpRights").hidden=e.target.value!=="LCP";
+ }
  if(e.target.name==="Owner"&&$("form").elements.Department&&!$("form").elements.Department.value){
-   $("form").elements.Department.value=baseTargets.find(t=>t["Department owner"]===e.target.value)?.Department||"";
+   $("form").elements.Department.value=state.units?.find(u=>u.name===e.target.value)?.department||baseTargets.find(t=>t["Department owner"]===e.target.value)?.Department||"";
  }
  if(["role","vp"].includes(e.target.name))syncLeader();
  const {id,value}=e.target;

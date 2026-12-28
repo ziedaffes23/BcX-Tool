@@ -31,7 +31,7 @@ async function directory(config){
    const id="u"+i;
    return {...u,id,name,role,disabled:db.blocked.includes(id),version:db.versions[id]||"1"};
  });
- const users=seats.filter(x=>x.role==="Admin"||!db.leadership).concat((db.leadership||[]).map(x=>({...x,key:seats.find(v=>v.id===x.slot)?.key})),db.members,db.viewers);
+ const users=seats.filter(x=>x.role==="Admin"||!db.leadership).concat((db.leadership||[]).map(x=>({...x,key:seats.find(v=>v.role==="Admin")?.key})),db.members,db.viewers);
  return {users,db,original,etag:result?.blob.etag};
 }
 async function persist({db,etag,original}){
@@ -65,7 +65,7 @@ function visible(user,p){
    user.role==="Team leader"&&p.vp===user.vp&&p.leader===user.id;
 }
 function teamView({users,db},user){
- const people=users.filter(p=>user.role==="LCP"?p.role==="VP"||junior(p):visible(user,p)).map(({id,name,email,role,vp,leader,disabled,departments,activity,details})=>({id,name,...(role==="Viewer"?{departments,activity,details}:{}),...(user.role==="LCP"?{}:{email}),role,vp,leader,disabled}));
+ const people=users.filter(p=>user.teamAccess===false?false:user.role==="LCP"?p.role==="VP"||junior(p):visible(user,p)).map(({id,name,email,role,vp,leader,disabled,departments,activity,details,department,performance,teamAccess})=>({id,name,...(department?{department,performance,teamAccess,activity}:{}),...(role==="Viewer"?{departments,activity,details}:{}),...(user.role==="LCP"?{}:{email}),role,vp,leader,disabled}));
  const tasks=db.tasks.filter(t=>people.some(p=>p.id===t.person));
  const manager=users.find(p=>p.id===user.vp);
  const leader=users.find(p=>p.id===user.leader);
@@ -85,7 +85,7 @@ function position(store,p,person){
  return {vp:vp.id,role,leader};
 }
 async function workbook(endpoint,vp,request){
- const result=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({...request,key:vp.key}),signal:AbortSignal.timeout(50000)});
+ const result=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({...request,...(vp.role==="VP"&&vp.department?{officer:vp.name}:{}),key:vp.key}),signal:AbortSignal.timeout(50000)});
  const body=await result.json();
  if(body.error)check(false,/spreadsheet|workbook|sheet|google|tab missing/i.test(body.error)?"Data service unavailable. Please refresh.":body.error,400);
  return body.data;
@@ -98,20 +98,27 @@ function assignment(store,r){
 }
 function scopeData(store,user,snapshot){
  const team=teamView(store,user);
+ const managers=store.users.filter(u=>u.role==="VP"&&u.department);
+ const limited=user.role==="VP"&&user.department;
+ const units=managers.filter(u=>junior(user)?u.id===user.vp:!limited||u.id===user.id).map(u=>({name:u.name,department:u.department}));
+ const targets=(snapshot.targets||[]).filter(t=>!limited||user.performance&&t.Department===user.department).map(t=>({...t,"Department owner":units.find(u=>u.department===t.Department)?.name||(store.db.leadership?"":t["Department owner"])}));
  const partners=snapshot.partners.flatMap(r=>{
-   const assigned=assignment(store,r);
+   if(limited&&r.Department!==user.department)return [];
+   if(junior(user)&&store.users.find(x=>x.id===user.vp)?.department&&store.users.find(x=>x.id===user.vp).department!==r.Department)return [];
+   const assigned=user.teamAccess===false?null:assignment(store,r);
    if(junior(user)&&(!assigned||!visible(user,assigned)))return [];
    return [{...r,delegate:assigned?.id||"",delegateName:assigned?.name||""}];
  });
  const ids=new Set(partners.map(x=>x.ID));
  const activities=snapshot.activities.flatMap(e=>{
+   if(limited&&(!ids.has(e["Partner ID"])||!user.activity))return [];
    const actor=store.db.actors[e["Event ID"]];
    const tracked=actor?.partner===e["Partner ID"]&&actor?.owner===e["Responsible VP"]&&actor?.name;
    const mine=tracked&&team.people.some(p=>p.id===actor.id&&p.vp===actor.vp);
    if(junior(user)&&!ids.has(e["Partner ID"])&&!mine)return [];
    return [{...e,...(tracked&&actor.meeting?{meeting:{...actor.meeting,invite:actor.invite}}:{}),Actor:tracked?actor.name:e.Actor||e["Responsible VP"],actorId:tracked?actor.id:"",actorRole:tracked?actor.role:"VP"}];
  });
- return {partners,activities,targets:junior(user)?[]:snapshot.targets,member:user.name,role:user.role,team,
+ return {partners,activities,targets:junior(user)?[]:targets,units,department:user.department,permissions:limited?{performance:user.performance,team:user.teamAccess,activity:user.activity}:undefined,member:user.name,role:user.role,team,
    ...(user.role==="Admin"?{sheet:"https://docs.google.com/spreadsheets/d/1z1mDq9hf3hDdhuCxKNcwryuEYOFcAc2SnnJNbIslRlw/edit#gid=0"}:{})};
 }
 function milestone(p){
@@ -200,6 +207,7 @@ async function operate(store,user,p,endpoint,config){
  const loadPartner=async id=>{
    check(typeof id==="string"&&id.length>0,"Select a partner.",400);
    const record=(await snapshot()).partners.find(r=>r.ID===id);
+   if(user.role==="VP"&&user.department)check(record?.Department===user.department);
    check(record,"Partner not found. Refresh and try again.",404);
    return record;
  };
@@ -208,6 +216,7 @@ async function operate(store,user,p,endpoint,config){
    return scopeData(store,user,empty?{partners:[],activities:[]}:await dashboardRows(endpoint,owner,p));
  }
  if(p.action==="delegate"){
+   check(user.teamAccess!==false);
    check(["Admin","VP","Team leader"].includes(user.role));
    const r=await loadPartner(p.partnerId);
    const vp=store.users.find(x=>x.role==="VP"&&!x.disabled&&x.name===r.Owner);
@@ -232,11 +241,17 @@ async function operate(store,user,p,endpoint,config){
      return rest;
    };
    const next=cleanRecord(p.next),original=cleanRecord(p.original);
+   if(p.kind==="partners"&&store.db.leadership&&next.Owner&&(!original||original.Owner!==next.Owner||original.Department!==next.Department)){
+     check(store.users.some(v=>v.name===next.Owner&&v.role==="VP"&&!v.disabled&&v.department===next.Department),"Choose the VP for this department.",403);
+   }
    if(p.kind==="partners"&&user.role==="VP"&&original){
      const current=await loadPartner(next.ID);
      check(!current.Owner||current.Owner===user.name,"Only the responsible VP or administration can edit this partner.");
    }
-   const saved=await workbook(endpoint,user,{action:"save",kind:p.kind,original,next});
+   if(user.role==="VP"&&user.department)check(next.Department===user.department&&next.Owner===user.name,"Choose your own department and name.");
+   const approvedOwner=store.users.find(u=>u.role==="VP"&&!u.disabled&&u.name===next.Owner)?.name;
+   if(store.db.leadership&&p.kind==="partners"&&next.Owner&&next.Owner!==original?.Owner)check(approvedOwner,"Select an active VP.",400);
+   const saved=await workbook(endpoint,user,{action:"save",kind:p.kind,original,next,approvedOwner});
    if(p.kind==="partners"&&original?.Owner!==next.Owner&&store.db.assignments.some(a=>a.partner===next.ID)){
      store.db.assignments=store.db.assignments.filter(a=>a.partner!==next.ID);
      await persist(store);
@@ -248,6 +263,10 @@ async function operate(store,user,p,endpoint,config){
  check(typeof p.id==="string"&&/^[\w-]{12,100}$/.test(p.id),"Invalid activity reference.",400);
  check(typeof p.partnerId==="string"&&p.partnerId.length>0);
  // Apps Script verifies the current owner and recipient inside its write lock.
+ if(owner.department){
+   const active=(await snapshot()).partners.find(x=>x.ID===p.partnerId);
+   check(active&&active.Owner===owner.name&&active.Department===owner.department,"Only your department’s assigned partners can be contacted.");
+ }
  const r={ID:p.partnerId,Owner:owner.name};
  check(r.Owner===owner.name&&(!juniorUser||assignment(store,r)?.id===user.id),"Only the responsible VP or assigned person can record outreach.");
  check(["Email","Cold call","Virtual Meeting","Physical Meeting","Follow-up","Meeting"].includes(p.type));
@@ -264,7 +283,7 @@ async function operate(store,user,p,endpoint,config){
    store.db.actors[id]={meeting,...(meeting?{invite:"pending",invitee:user.email}:{}),id:user.id,name:user.name,role:user.role,owner:r.Owner,vp:owner.id,partner:r.ID};
    await persist(store);
  }
- const request={action:"contact",partnerId:r.ID,owner:r.Owner,id,type:p.type};
+ const request={action:"contact",...(owner.department?{department:owner.department}:{}),partnerId:r.ID,owner:r.Owner,id,type:p.type};
  for(const key of ["outcome","subject","output","to","proof","nextDate"])request[key]=String(p[key]||"");
  if(juniorUser){
    if(p.type==="Email")request.output+="\n\nContact AIESEC · "+user.name+" | "+user.email;
@@ -530,6 +549,7 @@ module.exports = async function handler(req,res) {
       return res.json({data:{key:calendarKey(config,user,store)}});
     }
     const action=login?"read":payload.action;
+    if(user.teamAccess===false)check(!["assignTask","updateTask","manageTask","delegate"].includes(action));
     if(action==="clearRevokedRoster"){
       check(user.role==="Admin"&&!store.db.leadership);
       const others=store.users.filter(x=>x.role!=="Admin");
@@ -546,13 +566,25 @@ module.exports = async function handler(req,res) {
       return res.json({data:{removed:others.length}});
     }
     if(action==="newOfficer"){
-      check(user.role==="Admin"&&store.db.leadership&&store.db.googleClientId);
-      const i=config.users.findIndex(u=>staff[u.email.split("@")[0]]?.[0]===payload.seat);
-      check(i>=0);
-      const [name,role]=staff[config.users[i].email.split("@")[0]];
-      const email=clean(payload.email,180).toLowerCase();
-      check(role!=="Admin"&&!store.users.some(x=>x.slot==="u"+i||x.email===email)&&/^[a-z0-9._+-]+@aiesec[.]net$/.test(email),"Choose an available role and a unique AIESEC email.",400);
-      const officer={id:randomUUID(),slot:"u"+i,name,role,email,version:randomUUID()};
+      check(user.role==="Admin"&&Array.isArray(store.db.leadership)&&store.db.googleClientId);
+      const prev=store.db.leadership.find(x=>x.id===payload.person);
+      check(!payload.person||prev?.role==="VP");
+      const department=prev?.department||payload.department;
+      const lcp=department==="LCP";
+      check(["iGT","BD&EwA","iGV","LCP"].includes(department),"Choose a department.",400);
+      const role=lcp?"LCP":"VP";
+      const name=prev?.name||clean(payload.name,75);
+      const email=prev?.email||clean(payload.email,180).toLowerCase();
+      check(/^[\p{L}][\p{L}\p{M} .’'-]{1,74}$/u.test(name)&&/^[a-z0-9._+-]+@aiesec[.]net$/.test(email),"Use a full name and primary AIESEC email.",400);
+      check(!store.users.some(x=>x.id!==prev?.id&&(x.email===email||x.name.toLowerCase()===name.toLowerCase()||x.department===department||lcp&&x.role==="LCP")),"That name, email or department is already assigned.",400);
+      const rights={teamAccess:payload.teamAccess===true,performance:payload.performance===true,activity:payload.activity===true};
+      if(prev){
+        Object.assign(prev,rights,{version:randomUUID()});
+        Object.assign(store.users.find(u=>u.id===prev.id),prev);
+        await persist(store);
+        return res.json({data:{saved:true,team:teamView(store,user)}});
+      }
+      const officer={id:randomUUID(),slot:department,name,role,email,department,version:randomUUID(),...(!lcp?rights:{})};
       store.db.leadership.push(officer);
       store.users.push(officer);
       await persist(store);
@@ -560,6 +592,7 @@ module.exports = async function handler(req,res) {
       try{if((await workbook(endpoint,user,{action:"welcome",email})).sent)welcome="sent"}catch{}
       return res.json({data:{saved:true,team:teamView(store,user),welcome}});
     }
+
     const priorEmail=store.users.find(u=>u.id===payload.person)?.email;
     async function teamResult(){
       const data={saved:true,team:teamView(store,user)};

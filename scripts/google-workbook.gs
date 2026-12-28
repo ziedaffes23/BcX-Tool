@@ -52,18 +52,19 @@ function crmRequest(req){
   const lock=LockService.getScriptLock();lock.waitLock(20000);
   try{
     if(req.action==="save"){
-      save_(req);
+      save_(req,member==="Zied Affes"&&req.approvedOwner===req.next.Owner);
       if(req.kind==="partners")syncPartner_(req.next.ID);
     }
     else if(req.action==="contact"){
-      contact_(req,member);
+      const officerName=member==="Zied Affes"&&req.officer?req.officer:member;
+      contact_(req,officerName);
       syncPartner_(req.partnerId);
     }
     else throw Error("Unknown action.");
     SpreadsheetApp.flush();return {saved:true};
   }finally{lock.releaseLock();}
 }
-function save_(req){
+function save_(req,approved){
   if(!["partners","targets"].includes(req.kind))throw Error("Invalid table.");
   const t=readTable_(req.kind),next=req.next,before=req.original,key=t.headers[0];
   if(!next[key] || before&&next[key]!==before[key])throw Error("Missing or changed identifier.");
@@ -72,7 +73,7 @@ function save_(req){
   if(Boolean(before)!==Boolean(old))throw Error("Record changed. Refresh and reopen it.");
   if(req.kind==="partners"){
     if(!String(next.Name||"").trim())throw Error("Enter a target name.");
-    if(next.Owner&&!MEMBERS.includes(next.Owner)&&next.Owner!==old?.Owner)throw Error("Select a VP from the list.");
+    if(next.Owner&&!approved&&!MEMBERS.includes(next.Owner)&&next.Owner!==old?.Owner)throw Error("Select a VP from the list.");
   }else if(!before || (next["Signed target"]!==""&&!/^\d+$/.test(next["Signed target"])))throw Error("Enter a whole-number target.");
   const merged=Object.assign({},old||{});
   for(const h of t.headers){
