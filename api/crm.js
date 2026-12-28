@@ -238,7 +238,10 @@ async function updateTeam(store,user,p){
    const email=clean(p.email,180).toLowerCase();
    check(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&!users.some(x=>x!==person&&x.email===email),"Enter a unique email address.",400);
    check(users.some(x=>x.id===p.vp&&!x.disabled&&x.role==="VP"));
-   if(email!==person.email||p.password){
+   if(email!==person.email&&!person.passwordHash&&!p.password){
+     check(db.googleClientId&&email.endsWith("@aiesec.net"),"Google-only accounts need an AIESEC email.",400);
+     person.version=randomUUID();
+   }else if(email!==person.email||p.password){
      check(typeof p.password==="string"&&p.password.trim().length>=12&&p.password.length<=128,"Set a new password of 12 to 128 characters when changing the email.",400);
      person.salt=randomBytes(24).toString("hex");
      person.passwordHash=(await derive(p.password,person.salt,64)).toString("hex");
@@ -250,10 +253,15 @@ async function updateTeam(store,user,p){
    const name=clean(p.name,75),email=clean(p.email,180).toLowerCase();
    check(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&!users.some(x=>x.email===email),"Enter a new email address. Restore existing staff from Users.",400);
    check(users.some(x=>x.role==="VP"&&!x.disabled&&x.id===p.vp),"Select an active VP.",400);
-   check(typeof p.password==="string"&&p.password.trim().length>=12&&p.password.length<=128,"Use a password of 12 to 128 characters.",400);
-   const salt=randomBytes(24).toString("hex");
-   const passwordHash=(await derive(p.password,salt,64)).toString("hex");
-   db.members.push({id:randomUUID(),name,email,...position(store,p),salt,passwordHash});
+   const member={id:randomUUID(),name,email,...position(store,p)};
+   if(p.password){
+     check(typeof p.password==="string"&&p.password.trim().length>=12&&p.password.length<=128,"Use a password of 12 to 128 characters.",400);
+     member.salt=randomBytes(24).toString("hex");
+     member.passwordHash=(await derive(p.password,member.salt,64)).toString("hex");
+   }else{
+     check(db.googleClientId&&email.endsWith("@aiesec.net"),"For Google-only access, enable Google sign-in and use an @aiesec.net email.",400);
+   }
+   db.members.push(member);
  }else if(["removeUser","restoreUser","transfer"].includes(p.action)){
    check(admin&&person&&person.role!=="Admin");
    if(p.action==="transfer"){
@@ -339,7 +347,7 @@ async function googleUser(req,credential,audience,users){
  }catch{check(false,"Google sign-in could not be verified. Try again or use your password.",401);}
  const email=String(claims.email).toLowerCase();
  check(claims.nonce===nonce&&claims.email_verified===true&&(!claims.azp||claims.azp===audience)&&
-   (email.endsWith("@gmail.com")||claims.hd&&email.endsWith("@"+String(claims.hd).toLowerCase())),
+   claims.hd==="aiesec.net"&&email.endsWith("@aiesec.net"),
    "Use your verified team Google account or sign in with your password.",401);
  const account=users.find(x=>x.email===email&&!x.disabled);
  check(account,"This account does not have active BcX access. Contact Zied.",403);
@@ -432,6 +440,7 @@ module.exports = async function handler(req,res) {
       if(password.length>256)return fail(400,"Password too long.");
       user=store.users.find(entry=>entry.email===email&&!entry.disabled);
       const auth=user?.role==="Admin"?JSON.parse(process.env.BCX_ADMIN_AUTH):junior(user)?user:(store.db.vpAuth[user?.id]||config);
+      if(!auth?.passwordHash||!auth.salt)return fail(401,"Check your email and password.");
       const hash=await derive(password,auth.salt,64);
       if(!timingSafeEqual(hash,Buffer.from(auth.passwordHash,"hex"))||!user)return fail(401,"Check your email and password.");
     }
