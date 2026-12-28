@@ -972,3 +972,48 @@ body.locked #login{min-height:100dvh;display:grid;grid-template-columns:1fr;plac
 #desk .head h1{line-height:1.2}
 #desk .panel .toolbar select{min-height:40px}
 @media(max-width:720px){.dailyActions,.dateChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#desk .dailyActions button,#desk .dateChoices button{padding:9px 5px;white-space:normal;justify-content:center}#desk .dailyActions .primary{grid-column:1/-1;width:100%}#desk .panel .toolbar{display:flex;flex-wrap:wrap}#desk .panel .toolbar .searchbox{flex:1 1 100%;min-width:0}#desk .panel .toolbar select{flex:1 1 100px;min-width:0}}
+@media(max-width:680px){
+ #desk aside{padding:8px 12px;gap:8px}
+ #desk nav{display:flex;justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding:3px;scroll-padding:12px}
+ #desk nav button{min-height:44px;flex:none;padding:9px 13px;font-size:13px}
+ #desk main{padding-inline:14px;min-width:0}
+ #desk .head{gap:10px;flex-wrap:wrap;margin:10px 0}
+ #desk .head h1{font-size:26px}
+ #desk .head p{font-size:13px;line-height:1.45}
+ #desk .panel:has(.phoneCards){background:none;padding:0;box-shadow:none;border:0;overflow:visible}
+ #desk .panel:has(.phoneCards) :is(.row.spread,.toolbar){padding:8px 0;flex-wrap:wrap}
+ #desk .panel:has(.phoneCards) h2{font-size:16px}
+ #desk .phoneCards{display:grid;gap:12px;margin-top:12px}
+ #desk .phoneCard{background:#1b2130;padding:16px;border-radius:20px;border:1px solid #ffffff13;min-width:0;overflow-wrap:anywhere}
+ #desk .phoneMeta{display:flex;gap:6px;justify-content:space-between;font-size:12px;color:#c3cee1}
+ #desk .lateText{color:#ffaca3}
+ #desk button.phoneName{background:none;border:0;padding:4px 0;display:flex;width:100%;justify-content:space-between;font-size:20px;font-weight:800;text-align:left;white-space:normal;border-radius:0}
+ .phoneName span{font-size:26px;color:#adb6c9}
+ #desk .phoneCard p{font-size:14px;margin:0 0 14px;color:#d2d7e3}
+ .phoneActions,.fastChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #desk .phoneActions :is(button,a),#form .fastChoices button,#form a[href^="tel:"]{display:flex;align-items:center;justify-content:center;gap:6px;min-height:46px;background:#333c50;color:white;border-radius:14px;font-size:14px;text-decoration:none;padding:7px;font-weight:700;white-space:normal}
+ #desk .phoneActions a,#form a[href^="tel:"]{background:#ff4242;color:#1a0e15}
+ #desk .phoneActions svg{width:17px;height:17px}
+ #desk .phoneActions>:last-child:nth-child(odd){grid-column:1/-1}
+ #desk :is(button,select),#form button{min-height:44px;touch-action:manipulation}
+ #desk input,#desk select,#form :is(input,textarea,select),#signin input{font-size:16px;min-width:0;max-width:100%}
+ #dialog[open]{width:100%;max-width:100%;max-height:94dvh;margin:auto 0 0;border-radius:24px 24px 0 0;padding:16px;overflow:auto;overscroll-behavior:contain}
+ #dialog #form .fields{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+ #form .fastChoices{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #form .fastChoices button{font-size:12px;padding:4px}
+ #dialog #form .bottom{position:sticky;bottom:-16px;background:#202431;padding:12px 0 calc(12px + env(safe-area-inset-bottom));z-index:3;display:flex;gap:10px}
+ #dialog #form .bottom .primary{flex:1}
+ #dialog #form textarea{min-height:95px}
+ #dialog #form label{min-width:0}
+}
+@media(max-width:680px){
+ #desk aside nav[aria-label]{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:3px;border-radius:18px;padding:4px;overflow:visible}
+ #desk aside nav[aria-label] small{display:none}
+ #desk aside nav[aria-label] button{width:100%!important;max-width:none;min-width:0;flex-direction:row;font-size:12px;letter-spacing:0;padding:5px 1px;gap:4px;min-height:44px;white-space:normal;line-height:1.2;border-radius:13px}
+ #desk aside nav[aria-label] button svg{width:14px;height:14px}
+ #desk aside nav[aria-label]:has(button:nth-of-type(7)){grid-template-columns:repeat(4,minmax(0,1fr))}
+ #desk aside nav[aria-label]:has(button:nth-of-type(7)) button{flex-direction:column;font-size:11px}
+ #desk main:has(.phoneCards) header{display:none}
+ #desk .panel:has(.phoneCards) .row.spread{padding-block:2px}
+}
+@media(max-width:375px){#desk aside nav[aria-label] button svg{display:none}}

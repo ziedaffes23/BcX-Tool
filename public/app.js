@@ -216,6 +216,35 @@ function activityList(){
 }
 
 
+const compact=()=>window.matchMedia?.("(max-width: 680px)").matches;
+function phoneCards(rows){
+ return '<div class="phoneCards">'+rows.map(r=>{
+   const when=r["Next follow-up"];
+   const can=ownWork(r)&&r.Owner;
+   const number=String(r.Phone||"").split(/[,;\/]|\s+or\s+/i)[0].replace(/[\s().-]/g,"");
+   const dial=can&&/^\+?\d{6,15}$/.test(number);
+   const stageName=funnel(r)?stages[r["Funnel Stage"]]||"Contacted":"Target";
+   return `<article class="phoneCard"><div class="phoneMeta"><span>${esc(r.Department||"Partner")} · ${esc(stageName)}</span><span class="${isOverdue(r)?"lateText":""}">${friendlyDay(when)}</span></div>
+   <button class="phoneName" data-action="detail" data-id="${esc(r.ID)}">${esc(r.Name)} <span>›</span></button>
+   <p>${esc(r.delegateName||r.Owner||"Unassigned")} · ${esc(r.Phone||"No phone number")}</p>
+   <div class="phoneActions">${can?(dial?`<a href="tel:${number}" data-dial="${esc(r.ID)}">${icon("Cold call")}Call</a>`:"")+btn("Log call","Cold call",r.ID)+btn("Follow-up","Follow-up",r.ID)+btn("Email","Email",r.ID):btn("View details","detail",r.ID)+(mayDelegate(r)?assignmentControl(r):"")}</div></article>`;
+ }).join("")+'</div>';
+}
+function callShortcuts(){
+ const f=$("form").elements;
+ const choices=(list,action)=>'<div class="fastChoices">'+list.map(([key,label])=>btn(label,action,key)).join("")+'</div>';
+ f.outcome.closest("label").insertAdjacentHTML("afterend",choices([["No answer","No answer"],["Call back","Call back"],["Interested","Interested"]],"pickOutcome"));
+ f.nextDate.closest("label").insertAdjacentHTML("afterend",choices([[0,"Today"],[1,"Tomorrow"],[7,"In a week"]],"pickDate"));
+ f.output.placeholder="What happened? What did you agree to do next?";
+}
+document.addEventListener("click",e=>{
+ const link=e.target.closest("a[data-dial]");
+ if(!link)return;
+ const record=state.partners.find(p=>p.ID===link.dataset.dial);
+ if(!record||!ownWork(record)){e.preventDefault();return}
+ outreach(record,"Cold call");
+});
+window.matchMedia?.("(max-width: 680px)").addEventListener?.("change",()=>{if(live&&!$("dialog").open)render()});
 function directory(){
  let rows=state.partners.filter(r=>r.ID&&(view===0?!funnel(r):view===1?funnel(r):due(r)));
 
@@ -223,11 +252,11 @@ function directory(){
  if(view===1)rows.sort((a,b)=>(events(b)[0]?.["Recorded at"]||"").localeCompare(events(a)[0]?.["Recorded at"]||""));
  rows=rows.filter(r=>(!owner||(r.Owner||"Unassigned")===owner)&&(!dept||r.Department===dept)&&(!stage||(funnel(r)&&(!r["Funnel Stage"]||r["Funnel Stage"]==="LEAD")?"CONTACTED":r["Funnel Stage"])===stage)&&[r.Name,r.Email,r.Phone,r.City,r.Field,r.Owner,r.delegateName].join(" ").toLowerCase().includes(query.toLowerCase()));
  const dates=view===2?dateChoices(rows):"";if(view===2)rows=rows.filter(r=>inRange(r,overdueOnly?"late":scheduleRange));page=Math.min(page,Math.max(0,Math.ceil(rows.length/15)-1));
- return `<div class="panel"><div class="row spread"><h2>${overdueOnly?"Overdue follow-ups":["Ready for outreach","Contacted partners","Next actions"][view]} <span class="count">${rows.length}</span></h2><div class="buttons">${view===0?`<div class="segmented">${btn("Focus","mode","focus",mode==="focus"?"chosen":"")}${btn("List","mode","list",mode==="list"?"chosen":"")}</div>`:""}${view===1?`<div class="segmented">${["board","list"].map(x=>btn(x==="board"?"Board":"List","layout",x,x===layout?"chosen":"")).join("")}</div>`:""}${btn("Refresh","refresh")}</div></div>
+ return `<div class="panel"><div class="row spread"><h2>${overdueOnly?"Overdue follow-ups":["Ready for outreach","Contacted partners","Next actions"][view]} <span class="count">${rows.length}</span></h2><div class="buttons">${compact()?"":view===0?`<div class="segmented">${btn("Focus","mode","focus",mode==="focus"?"chosen":"")}${btn("List","mode","list",mode==="list"?"chosen":"")}</div>`:""}${!compact()&&view===1?`<div class="segmented">${["board","list"].map(x=>btn(x==="board"?"Board":"List","layout",x,x===layout?"chosen":"")).join("")}</div>`:""}${btn("Refresh","refresh")}</div></div>
  <div class="toolbar"><div class="searchbox">${icon("search")}<input id="query" aria-label="Search partners" value="${esc(query)}" placeholder="Search names, phone, email, city…"></div>${fieldTeam()?"":filters("All VPs","owner",["Unassigned",...PEOPLE],owner)}${filters("Departments","dept",baseTargets.map(t=>t.Department),dept)}${view===1?filters("Stages","stage",Object.keys(stages).slice(1),stage):""}</div>${dates}${query||owner||dept||stage?'<div class="filterReset"><span>'+rows.length+' matching partners</span>'+btn("Clear filters","clear")+'</div>':""}
- ${view===0&&mode==="focus"&&rows.length?spotlight(rows.slice(page*15,page*15+15)):view===1&&layout==="board"&&rows.length?board(rows):view===2?agenda(rows.slice(page*15,page*15+15)):`<div class="scroll"><table><thead><tr><th>Partner</th><th>Contact</th><th>Assigned VP / teammate</th>${view?"<th>Latest activity</th><th>Next date</th>":"<th>Dept.</th>"}<th>Outreach</th></tr></thead><tbody>${rows.slice(page*15,page*15+15).map(row).join("")}</tbody></table></div>`}
+ ${compact()?phoneCards(rows.slice(page*15,page*15+15)):view===0&&mode==="focus"&&rows.length?spotlight(rows.slice(page*15,page*15+15)):view===1&&layout==="board"&&rows.length?board(rows):view===2?agenda(rows.slice(page*15,page*15+15)):`<div class="scroll"><table><thead><tr><th>Partner</th><th>Contact</th><th>Assigned VP / teammate</th>${view?"<th>Latest activity</th><th>Next date</th>":"<th>Dept.</th>"}<th>Outreach</th></tr></thead><tbody>${rows.slice(page*15,page*15+15).map(row).join("")}</tbody></table></div>`}
  ${rows.length?"":emptyView()}
- <div class="bottom" style="display:${rows.length>15&&!(view===1&&layout==="board")?"flex":"none"}"><span>Page ${page+1} of ${Math.max(1,Math.ceil(rows.length/15))}</span><div>${page?btn("Previous","prev"):""} ${rows.length>(page+1)*15?btn("Next","next"):""}</div></div></div>`;
+ <div class="bottom" style="display:${rows.length>15&&!(view===1&&!compact()&&layout==="board")?"flex":"none"}"><span>Page ${page+1} of ${Math.max(1,Math.ceil(rows.length/15))}</span><div>${page?btn("Previous","prev"):""} ${rows.length>(page+1)*15?btn("Next","next"):""}</div></div></div>`;
 }
 let period=7;
 const tunisDay=new Intl.DateTimeFormat("sv-SE",{timeZone:"Africa/Tunis"});
@@ -606,6 +635,10 @@ function render(){
  if(live&&!tabs.includes(7))tabs.unshift(7);
  if(!tabs.includes(view)){view=tabs[0];$("crumb").textContent=views[view];}
  document.querySelector("nav").innerHTML=tabs.map(i=>(i===0?'<small>Pipeline</small>':i===5&&tabs.length>1?'<small>Team</small>':"")+btn(fieldTeam()&&i===0?"My targets":state.role==="Member"&&i===5?"My tasks":views[i],"view",i,view===i?"active":"")).join("");
+ if(compact()){
+   const nav=document.querySelector("nav"),active=nav.querySelector(".active");
+   if(active)nav.scrollLeft+=active.getBoundingClientRect().left-nav.getBoundingClientRect().left-(nav.clientWidth-active.offsetWidth)/2;
+ }
  $("content").dataset.view=view;
  $("syncStatus").textContent=live?state.role==="Admin"?"Google Sheets connected":"": "Device only";
  if(view===7){$("content").innerHTML=shortcuts()+(["Admin","LCP"].includes(state.role)?overview():welcomePage());return;}
@@ -681,6 +714,7 @@ function outreach(r,type,schedule=false){
    if(saved.stageWarning)$("notice").textContent="Outreach saved. Stage update unconfirmed. Refresh and check the stage before changing it manually.";
   };
  },email?"Send email":"Log "+type.toLowerCase());
+ if(compact()&&!schedule&&["Cold call","Follow-up"].includes(type))callShortcuts();
  if(schedule){
   const f=$("form").elements;
   f.outcome.closest("label").hidden=true;
@@ -847,6 +881,17 @@ document.addEventListener("click",async e=>{
  $("notice").textContent="";
  try{
  switch(action){
+ case "pickOutcome":{
+  const f=$("form").elements;
+   f.outcome.value=id;updatePlanning();
+   if(!f.output.value.trim()&&id==="No answer")f.output.value="No answer";
+   else if(id!=="No answer"&&f.output.value==="No answer")f.output.value="";
+   break;
+ }
+ case "pickDate":{
+   const d=new Date(today()+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+Number(id));
+   $("form").elements.nextDate.value=d.toISOString().slice(0,10);break;
+ }
  case "daily":switchView(2);if(state.role==="VP")owner=member;scheduleRange=id;render();window.scrollTo(0,0);break;
  case "range":overdueOnly=false;scheduleRange=id;page=0;render();break;
  case "clear":query=owner=dept=stage="";page=0;render();break;
