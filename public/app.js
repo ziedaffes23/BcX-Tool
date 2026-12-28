@@ -54,7 +54,7 @@ function modal(title,body,action,label="Save changes"){
  if(!$("dialog").open)$("dialog").showModal();
  $("dialog").scrollTop=0;
 }
-function switchView(i){overdueOnly=false;view=i;page=0;query=owner=dept=stage="";render();}
+function switchView(i){scheduleRange="all";historyTerm="";overdueOnly=false;view=i;page=0;query=owner=dept=stage="";render();}
 function timeline(items){
  return items.length?'<div class="history">'+items.map(e=>`<article><small>${esc(date(e["Recorded at"]))} · ${esc(e.Actor||e["Responsible VP"])+(e.actorId&&e.Actor!==e["Responsible VP"]?" · VP "+esc(e["Responsible VP"]):"")} · ${esc(e.Delivery)}</small><strong>${esc(e.Partner)} · ${esc(e.Type)}</strong> ${esc(valid(e)?e.Outcome:"")}<p>${esc(e.Output)}</p><small>${esc(e["Proof / documents"])} ${e["Next follow-up"]?" · Next "+esc(e["Next follow-up"]):""}</small></article>`).join("")+"</div>":'<p class="empty">No outreach recorded yet.</p>';
 }
@@ -154,7 +154,7 @@ function row(r){
 }
 function filters(label,id,list,value){return `<select aria-label="${label}" id="${id}"><option value="">${label}</option>${options(list,value)}</select>`;}
 function emptyView(){
- const filtered=query||owner||dept||stage||overdueOnly;
+ const filtered=query||owner||dept||stage||overdueOnly||scheduleRange!=="all";
  const title=filtered?"No matches":["Your target list is empty","No outreach yet","No upcoming follow-ups"][view];
  const hint=fieldTeam()&&!filtered?"Ask your VP or team leader to assign a partner. Contacted partners appear in the sales funnel.":state.role==="Admin"&&!filtered?["New targets will appear here for review and assignment.","Partner outreach will appear here once a VP makes contact.","No follow-ups are scheduled for the team."][view]:filtered?"Try another name or clear the filters.":["Add a partner and choose the VP responsible for the first contact.","Log a cold call or send an email from the target list to start a conversation.","Select a partner and set a next follow-up date to schedule outreach."][view];
  return `<div class="emptybox">${icon(views[view])}<h3>${title}</h3><p>${hint}</p>${filtered?btn("Clear filters","view",view):fieldTeam()?btn("Refresh","refresh"):view===0?(state.role==="Admin"?btn("Review teams","view",7):btn("Add your first target","add")):btn("Open target list","view",0)}</div>`;
@@ -184,15 +184,47 @@ function summaryPanel(rows){
  }).join("")}</section>`;
 }
 
+let scheduleRange="all",historyTerm="";
+function friendlyDay(value){
+ if(!value)return "No follow-up set";
+ const diff=Math.round((Date.parse(value)-Date.parse(today()))/86400000);
+ if(!Number.isFinite(diff))return esc(value);
+ const day=new Date(value).toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC",...(value.slice(0,4)!==today().slice(0,4)?{year:"numeric"}:{})});
+ return diff===0?"Today":diff===1?"Tomorrow":diff<0?day+" · "+(-diff)+"d late":day;
+}
+function inRange(r,key){
+ const d=r["Next follow-up"];
+ return key==="late"?isOverdue(r):key==="today"?d===today():key==="next"?d>today():true;
+}
+function dateChoices(rows){
+ const key=overdueOnly?"late":scheduleRange;
+ return '<div class="dateChoices" aria-label="Follow-up dates">'+[["all","All dates"],["late","Overdue"],["today","Today"],["next","Upcoming"]].map(([id,title])=>'<button data-action="range" data-id="'+id+'" aria-pressed="'+(key===id)+'">'+title+' <b>'+rows.filter(r=>inRange(r,id)).length+'</b></button>').join("")+'</div>';
+}
+function shortcuts(){
+ const manager=["Admin","LCP"].includes(state.role);
+ const my=state.partners.filter(r=>r.ID&&(state.role!=="VP"||r.Owner===member));
+ const late=my.filter(isOverdue).length;
+ const now=my.filter(r=>due(r)&&r["Next follow-up"]===today()).length;
+ return '<div class="dailyActions">'+btn("Find a partner","finder")+btn("Overdue · "+late,"daily","late",late?"attention":"")+btn("Today · "+now,"daily","today")+(manager?btn("Review team","view",5):btn("My calendar","calendar"))+(state.role==="Admin"?btn("Manage access","view",6,"primary"):state.role==="VP"?btn("Add target","add","","primary"):"")+'</div>';
+}
+function historyResults(){
+ const entries=state.activities.filter(e=>[e.Partner,e.Actor,e["Responsible VP"],e.Type,e.Outcome,e.Output].join(" ").toLowerCase().includes(historyTerm.trim().toLowerCase())).sort((a,b)=>Date.parse(b["Recorded at"])-Date.parse(a["Recorded at"]));
+ return '<p class="sub">'+entries.length+' activities</p>'+(entries.length?timeline(entries):'<p>No matching activities.</p>');
+}
+function activityList(){
+ return '<div class="panel"><div class="row spread"><h2>Outreach history</h2>'+btn("Refresh","refresh")+'</div><div class="searchbox logSearch">'+icon("search")+'<input type="search" id="logQuery" value="'+esc(historyTerm)+'" aria-label="Search activity" placeholder="Search partners, teammates, outcomes or notes"></div><section id="logResults">'+historyResults()+'</section></div>';
+}
+
+
 function directory(){
  let rows=state.partners.filter(r=>r.ID&&(view===0?!funnel(r):view===1?funnel(r):due(r)));
- if(view===2&&overdueOnly)rows=rows.filter(isOverdue);
+
  if(view===2)rows.sort((a,b)=>a["Next follow-up"].localeCompare(b["Next follow-up"]));
  if(view===1)rows.sort((a,b)=>(events(b)[0]?.["Recorded at"]||"").localeCompare(events(a)[0]?.["Recorded at"]||""));
  rows=rows.filter(r=>(!owner||(r.Owner||"Unassigned")===owner)&&(!dept||r.Department===dept)&&(!stage||(funnel(r)&&(!r["Funnel Stage"]||r["Funnel Stage"]==="LEAD")?"CONTACTED":r["Funnel Stage"])===stage)&&[r.Name,r.Email,r.Phone,r.City,r.Field,r.Owner,r.delegateName].join(" ").toLowerCase().includes(query.toLowerCase()));
- page=Math.min(page,Math.max(0,Math.ceil(rows.length/15)-1));
+ const dates=view===2?dateChoices(rows):"";if(view===2)rows=rows.filter(r=>inRange(r,overdueOnly?"late":scheduleRange));page=Math.min(page,Math.max(0,Math.ceil(rows.length/15)-1));
  return `<div class="panel"><div class="row spread"><h2>${overdueOnly?"Overdue follow-ups":["Ready for outreach","Contacted partners","Next actions"][view]} <span class="count">${rows.length}</span></h2><div class="buttons">${view===0?`<div class="segmented">${btn("Focus","mode","focus",mode==="focus"?"chosen":"")}${btn("List","mode","list",mode==="list"?"chosen":"")}</div>`:""}${view===1?`<div class="segmented">${["board","list"].map(x=>btn(x==="board"?"Board":"List","layout",x,x===layout?"chosen":"")).join("")}</div>`:""}${btn("Refresh","refresh")}</div></div>
- <div class="toolbar">${overdueOnly?btn("Show all dates","view",2):""}<div class="searchbox">${icon("search")}<input id="query" aria-label="Search partners" value="${esc(query)}" placeholder="Search names, phone, email, city…"></div>${fieldTeam()?"":filters("All VPs","owner",["Unassigned",...PEOPLE],owner)}${filters("Departments","dept",baseTargets.map(t=>t.Department),dept)}${view===1?filters("Stages","stage",Object.keys(stages).slice(1),stage):""}</div>
+ <div class="toolbar"><div class="searchbox">${icon("search")}<input id="query" aria-label="Search partners" value="${esc(query)}" placeholder="Search names, phone, email, city…"></div>${fieldTeam()?"":filters("All VPs","owner",["Unassigned",...PEOPLE],owner)}${filters("Departments","dept",baseTargets.map(t=>t.Department),dept)}${view===1?filters("Stages","stage",Object.keys(stages).slice(1),stage):""}</div>${dates}${query||owner||dept||stage?'<div class="filterReset"><span>'+rows.length+' matching partners</span>'+btn("Clear filters","clear")+'</div>':""}
  ${view===0&&mode==="focus"&&rows.length?spotlight(rows.slice(page*15,page*15+15)):view===1&&layout==="board"&&rows.length?board(rows):view===2?agenda(rows.slice(page*15,page*15+15)):`<div class="scroll"><table><thead><tr><th>Partner</th><th>Contact</th><th>Assigned VP / teammate</th>${view?"<th>Latest activity</th><th>Next date</th>":"<th>Dept.</th>"}<th>Outreach</th></tr></thead><tbody>${rows.slice(page*15,page*15+15).map(row).join("")}</tbody></table></div>`}
  ${rows.length?"":emptyView()}
  <div class="bottom" style="display:${rows.length>15&&!(view===1&&layout==="board")?"flex":"none"}"><span>Page ${page+1} of ${Math.max(1,Math.ceil(rows.length/15))}</span><div>${page?btn("Previous","prev"):""} ${rows.length>(page+1)*15?btn("Next","next"):""}</div></div></div>`;
@@ -397,14 +429,14 @@ function board(rows){
  const columns=Object.keys(stages).slice(1).filter(key=>!stage||stage===key);
  return `${columns.length>1?'<div class="laneArrows"><button data-action="pan" data-id="-1" aria-label="Previous stage">←</button><button data-action="pan" data-id="1" aria-label="Next stage">→</button></div>':""}<div class="board" tabindex="0">${columns.map((key,i)=>{
  const list=rows.filter(r=>(!r["Funnel Stage"]||r["Funnel Stage"]==="LEAD"?"CONTACTED":r["Funnel Stage"])===key);
- return `<section class="lane" data-stage="${key}"><h3>${esc(stages[key])} <small>${list.length}</small></h3>${list.map(r=>`<div class="dealItem"><button data-action="detail" data-id="${esc(r.ID)}"><small>${esc(r.Department||"No department")} · ${esc(r.Priority||"Normal")}</small><b>${esc(r.Name)}</b><span>${esc(r.delegateName||r.Owner||"Unassigned")}</span><small class="${isOverdue(r)?"danger":""}">${esc(r["Next follow-up"]||r.City||"")}</small></button>${stageButton(r)}</div>`).join("")||'<div class="slot">No deals</div>'}</section>`;
+ return `<section class="lane" data-stage="${key}"><h3>${esc(stages[key])} <small>${list.length}</small></h3>${list.map(r=>`<div class="dealItem"><button data-action="detail" data-id="${esc(r.ID)}"><small>${esc(r.Department||"No department")} · ${esc(r.Priority||"Normal")}</small><b>${esc(r.Name)}</b><span>${esc(r.delegateName||r.Owner||"Unassigned")}</span><small class="${isOverdue(r)?"whenLate":""}">${friendlyDay(r["Next follow-up"])}</small></button>${stageButton(r)}</div>`).join("")||'<div class="slot">No deals</div>'}</section>`;
  }).join("")}</div>`;
 }
 function agenda(rows){
  let day="";
  return `${live?btn("My calendar","calendar"):""}<div class="agenda">${rows.map(r=>{
  const next=r["Next follow-up"];
- const label=day===next?"":`<h3 class="${isOverdue(r)?"danger":""}">${next===today()?"Today":esc(next)} ${isOverdue(r)?" · Overdue":""}</h3>`;
+ const label=day===next?"":`<h3 class="${isOverdue(r)?"danger":""}">${friendlyDay(next)}</h3>`;
  day=next;
  return label+`<div class="appointment"><div class="identity"><b class="avatar">${initials(r.Name)}</b><div>${btn(r.Name,"detail",r.ID,"name")}<small>${esc(r.Phone||r.Email||"No contact details")}</small></div></div><span>${esc(r.delegateName||r.Owner||"Unassigned")}</span><span class="chip">${esc(stages[r["Funnel Stage"]]||"Target")}</span>${actionButtons(r)}</div>`;
  }).join("")}</div>`;
@@ -576,7 +608,7 @@ function render(){
  document.querySelector("nav").innerHTML=tabs.map(i=>(i===0?'<small>Pipeline</small>':i===5&&tabs.length>1?'<small>Team</small>':"")+btn(fieldTeam()&&i===0?"My targets":state.role==="Member"&&i===5?"My tasks":views[i],"view",i,view===i?"active":"")).join("");
  $("content").dataset.view=view;
  $("syncStatus").textContent=live?state.role==="Admin"?"Google Sheets connected":"": "Device only";
- if(view===7){$("content").innerHTML=["Admin","LCP"].includes(state.role)?overview():welcomePage();return;}
+ if(view===7){$("content").innerHTML=shortcuts()+(["Admin","LCP"].includes(state.role)?overview():welcomePage());return;}
  if(view>=5){
    const title=view===6?"Users":state.role==="Member"?"My tasks":state.role==="Team leader"?"My team":"Members";
    $("content").innerHTML=`<div class="head"><div><p class="kicker">${view===6?"Administration":"Team workspace"}</p><h1>${title}</h1></div>${state.role==="Admin"?'<div class="buttons">'+(view===6?btn("Add read-only VP","viewer"):"")+btn("Add team member","createMember","","primary")+"</div>":""}</div>${view===6?userPage():teamPage()}`;
@@ -586,9 +618,9 @@ function render(){
  const headings=[fieldTeam()?"My targets":"Target list","Sales funnel","Follow-ups","Activity log","Performance"];
  const tabData=[["Target list",targets.length],["In the funnel",rows.length-targets.length],["Follow-ups",rows.filter(due).length],["Signed",signed]];
  const strip=tabData.map(([name,count],i)=>`<button data-action="metric" data-id="${i}" class="${i===(view===1&&stage==="CONTRACT_SIGNED"?3:view===3?-1:view)?"selectedMetric":""}">${icon(i===1?"Sales funnel":name)}<span>${name}</span><b>${count}</b></button>`).join("");
- $("content").innerHTML=`<div class="head"><div><h1>${headings[view]}</h1><p>${esc(label)}</p></div>${fieldTeam()?"":state.role==="Admin"?view===4?btn("Edit goals","goals","","primary"):view===0?btn("Unassigned","unassigned"):view===2?btn("Overdue","late"):view===1?btn("Open deals","openDeals"):"":btn("Add target","add","","primary")}</div>
+ $("content").innerHTML=`<div class="head"><div><h1>${headings[view]}</h1><p>${esc(label)}</p></div>${fieldTeam()?"":state.role==="Admin"?view===4?btn("Edit goals","goals","","primary"):view===0?'<div class="buttons">'+btn("Unassigned","unassigned")+btn("Add target","add","","primary")+"</div>":view===2?btn("Overdue","late"):view===1?btn("Open deals","openDeals"):"":btn("Add target","add","","primary")}</div>
  ${view===0&&live&&state.role!=="LCP"?'<p class="guide">'+(fieldTeam()?(state.role==="Team leader"?"Assign a teammate or open a partner to record your own outreach.":"Choose Cold call to log an outcome or Email to send a message.")+" After the first contact, open Sales funnel to follow up.":"Choose a responsible VP first. Use Assign to member to hand outreach to a team leader or member.")+'</p>':""}
- ${view===4?performance():`<div class="snapshot">${summaryPanel(rows)}<div class="metricstrip">${strip}</div></div>`+(view<3?directory():'<div class="panel"><div class="row spread"><h2>Outreach history</h2>'+btn("Refresh","refresh")+'</div>'+timeline([...state.activities].sort((a,b)=>Date.parse(b["Recorded at"])-Date.parse(a["Recorded at"])))+'</div>')}`;
+ ${view===4?performance():view===3?activityList():directory()+'<details class="extraInfo"><summary>Pipeline summary</summary><div class="snapshot">'+summaryPanel(rows)+'<div class="metricstrip">'+strip+'</div></div></details>'}`;
 
 }
 function edit(r,assignOnly=false,resume=""){
@@ -596,13 +628,13 @@ function edit(r,assignOnly=false,resume=""){
  const entries={Field:["","Languages","Marketing","IT","Healthcare","Finance","Business","Environmental","Others","Architecture","Travel","Insurance","coworking space","training space"],Owner:["",...PEOPLE],Department:["",...baseTargets.map(t=>t.Department)],Priority:["","LOW","MEDIUM","HIGH"],"Funnel Stage":Object.keys(stages).slice(1),"Next follow-up":"date",Notes:"area","Pain Points":"area"};
  if(state.role==="Admin")entries["Funnel Stage"]=Object.keys(stages);
  const names=assignOnly?["Owner","Department"]:["Name","Owner","Department","Priority","Phone","Email","City","Field","Next follow-up",...(r&&(funnel(r)||state.role==="Admin")?["Funnel Stage"]:[]),"Pain Points","Notes",...(state.role==="Admin"?["Proposed Solution","Location","AIESEC History","Products/Services","Goals/Motivations","Rejection Reason"]:[])];
- const controls=names.map(h=>field(h,record[h],entries[h]||"text",({Name:"Partner name",Owner:"Responsible VP",City:"Region / city",Field:"Sector",Phone:"Phone number","Funnel Stage":"Sales stage"})[h]||h,h==="Name"||(h==="Owner"&&Boolean(resume)))).join("");
- modal(assignOnly?(resume?resume+" · Assign a VP":"Assign "+r.Name):r?"Edit partner":"Add target",'<div class="fields">'+controls+'</div>',async values=>{
+ const controls=names.map(h=>field(h,record[h],entries[h]||"text",({Name:"Partner name",Owner:"Responsible VP",City:"Region / city",Field:"Sector",Phone:"Phone number","Funnel Stage":"Sales stage"})[h]||h,h==="Name"||(h==="Owner"&&Boolean(resume))));
+ modal(assignOnly?(resume?resume+" · Assign a VP":"Assign "+r.Name):r?"Edit partner":"Add target",'<div class="fields">'+controls.slice(0,9).join('')+'</div>'+(controls.length>9?'<details class="extraInfo" '+(r?'open':'')+'><summary>More details and notes</summary><div class="fields">'+controls.slice(9).join('')+'</div></details>':''),async values=>{
    if(values["Funnel Stage"]==="LEAD"&&r&&events(r).some(valid))throw Error("Recorded outreach keeps this partner in the funnel.");
    if(!assignOnly&&!values.Name.trim())throw Error("Enter the partner name.");
    await saveRecord("partners",r,{...record,...values});if(!r)switchView(0);
    if(resume&&values.Owner)return ()=>outreach(state.partners.find(x=>x.ID===r.ID),resume);
- });
+  },assignOnly?"Assign VP":r?"Save partner":"Add target");
 }
 function detail(r){
  const canEdit=!fieldTeam()&&(state.role!=="VP"||!r.Owner||r.Owner===member);
@@ -815,6 +847,9 @@ document.addEventListener("click",async e=>{
  $("notice").textContent="";
  try{
  switch(action){
+ case "daily":switchView(2);if(state.role==="VP")owner=member;scheduleRange=id;render();window.scrollTo(0,0);break;
+ case "range":overdueOnly=false;scheduleRange=id;page=0;render();break;
+ case "clear":query=owner=dept=stage="";page=0;render();break;
  case "goals":modal("Department goals",goalRows(state.targets,state.partners));break;
  case "reviewVP":reviewVP(id);break;
  case "vpMembers":$("dialog").close();teamVP=id;switchView(5);break;
@@ -868,7 +903,12 @@ document.addEventListener("click",async e=>{
  case "add":edit();break;
  case "edit":edit(r);break;
  case "assign":edit(r,true);break;
- case "refresh":await refresh();render();break;
+ case "refresh":{
+   b.disabled=true;b.textContent="Updating…";
+   try{await refresh();render();$("notice").textContent="Up to date."}
+   finally{b.disabled=false;b.textContent="Refresh"}
+   break;
+ }
  case "calendar":calendarPanel();break;
  case "subscription":await subscription();break;
  case "rotateFeed":await subscription(true);break;
@@ -887,10 +927,14 @@ document.addEventListener("click",async e=>{
  }catch(err){($("dialog").open?$("error"):$("notice")).textContent=err.message;}
 });
 document.addEventListener("input",e=>{
+ if(e.target.id==="logQuery"){historyTerm=e.target.value;$("logResults").innerHTML=historyResults();return;}
  if(e.target.id!=="query")return;
  const pos=e.target.selectionStart;query=e.target.value;page=0;render();$("query").focus();$("query").setSelectionRange(pos,pos);
 });
 document.addEventListener("change",async e=>{
+ if(e.target.name==="Owner"&&$("form").elements.Department&&!$("form").elements.Department.value){
+   $("form").elements.Department.value=baseTargets.find(t=>t["Department owner"]===e.target.value)?.Department||"";
+ }
  if(["role","vp"].includes(e.target.name))syncLeader();
  const {id,value}=e.target;
  if(id==="teamVP")teamVP=value;else if(id==="owner")owner=value;else if(id==="dept")dept=value;else if(id==="stage")stage=value;else return;
