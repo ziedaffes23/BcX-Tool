@@ -690,12 +690,17 @@ $("form").addEventListener("change",e=>{if(e.target.name==="outcome")updatePlann
 async function initGoogle(){
  if(window.BCX_LOCAL||window.BCX_BOUND||live||$("googleButton").childElementCount)return;
  try{
+   const box=$("googleAccess"),button=$("googleButton");
+   box.hidden=false;
+   button.textContent="Checking Google sign-in…";
    const {clientId,nonce}=await remote("googleConfig");
-   if(!clientId||live)return;
+   if(!clientId||live){button.textContent="";box.hidden=true;return;}
+   button.textContent="Loading Google sign-in…";
    if(!window.google?.accounts?.id)await new Promise((resolve,reject)=>{
      const script=document.createElement("script");
      script.src="https://accounts.google.com/gsi/client";
-     script.async=true;script.onload=resolve;script.onerror=reject;
+     const timer=setTimeout(reject,15000);
+     script.async=true;script.onload=()=>{clearTimeout(timer);resolve()};script.onerror=()=>{clearTimeout(timer);reject()};
      document.head.append(script);
    });
    const id=window.google.accounts.id;
@@ -712,8 +717,16 @@ async function initGoogle(){
      finally{$("submitLogin").disabled=false;}
    }});
    $("googleAccess").hidden=false;
+   button.replaceChildren();
    id.renderButton($("googleButton"),{theme:"outline",size:"large",text:"signin_with",shape:"pill",width:Math.min(400,Math.floor($("email").getBoundingClientRect().width)||320)});
- }catch{$("googleAccess").hidden=true;}
+ }catch{
+   const button=$("googleButton"),retry=document.createElement("button");
+   retry.type="button";
+   retry.textContent=button.textContent.startsWith("Checking")?"Retry Google connection":"Retry loading Google sign-in";
+   retry.onclick=()=>{button.replaceChildren();initGoogle()};
+   button.replaceChildren(retry);
+ }
+
 }
 async function googleSetup(){
  const {clientId}=await remote("googleConfig");
