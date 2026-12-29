@@ -185,6 +185,22 @@ async function testHandover(){
  assert.equal(im.team.people.find(p=>p.id===teammate.id).leader,other.id);
  await run(manager,"editMember",{...recruit,person:teammate.id},403);
  await run(manager,"removeUser",{person:teammate.id},403);
+ const erase=(u,cookie=admin,code=200,email=u.email)=>run(cookie,"deleteAccount",{person:u.id,role:u.role,confirmEmail:email},code);
+ await erase({id:im.team.self,role:"Admin",email:"affes.zied@aiesec.net"},admin,403);
+ await erase(teammate,manager,403);
+ await erase(teammate,admin,409,"wrong@aiesec.net");
+ await erase(other,admin,409);
+ await erase(assigned,admin,409);
+ for(const u of [teammate,other,leader,assigned]){
+   const result=await erase(u);
+   assert(!result.team.people.some(x=>x.id===u.id));
+ }
+ await run(manager,"read",{},401);
+ const lcp=await run(admin,"newOfficer",{department:"LCP",name:"Example President",email:"president@aiesec.net"});
+ await erase(lcp.team.people.find(p=>p.role==="LCP"));
+ const extraViewer=await run(admin,"viewer",{name:"Test Reader",email:"delete.reader@aiesec.net",departments:["iGT"]});
+ await erase(extraViewer.team.people.find(p=>p.email==="delete.reader@aiesec.net"));
+ console.log("PASS admin-only user deletion, confirmation, reports, all five roles and stale session");
  console.log("PASS VP enrollment, team leader reassignment, IM oversight and role restrictions");
 
  console.log("PASS named VP, department isolation, permission changes");

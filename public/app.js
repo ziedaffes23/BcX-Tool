@@ -402,7 +402,7 @@ function userPage(){
  <p class="guide">New and restored accounts receive a welcome email with the Google sign-in link. Revoking access signs them out on their next request and keeps their work.</p>
  ${people.map(p=>`<div class="account"><div class="identity">${state.photo&&p.id===state.team.self?portrait11():`<b class="avatar shade0">${initials(p.name)}</b>`}<div><strong>${esc(p.name)}</strong><small>${esc(p.email)}</small></div></div>
  <div><b>${p.role==="Viewer"?"LCVP · Read only":p.role==="Admin"?"LCVP IM · Admin":esc(p.role)}</b><small>${p.disabled?"Access revoked":p.department||p.departments?.join(" · ")||esc(people.find(x=>x.id===(p.leader||p.vp))?.name||"Active")}</small></div>
- <div class="buttons">${p.role==="Admin"?"Protected":(p.role==="VP"?btn("Permissions","newOfficer",p.id):p.role==="Viewer"?btn("Edit dashboard","viewer",p.id):["Member","Team leader"].includes(p.role)?btn("Edit profile","editMember",p.id):"")+btn(p.disabled?"Restore access":"Revoke access","access",p.id,p.disabled?"primary":"textAction")+(p.disabled&&["Member","Team leader"].includes(p.role)?btn("Delete","removeUser",p.id):"")}</div></div>`).join("")}</section>`;
+ <div class="buttons">${p.role==="Admin"?"Protected":(p.role==="VP"?btn("Permissions","newOfficer",p.id):p.role==="Viewer"?btn("Edit dashboard","viewer",p.id):["Member","Team leader"].includes(p.role)?btn("Edit profile","editMember",p.id):"")+btn(p.disabled?"Restore access":"Revoke access","access",p.id,p.disabled?"primary":"textAction")+btn("Delete","deleteAccount",p.id,"delete12")}</div></div>`).join("")}</section>`;
 }
 function viewerPage(){
  const options=[[7,"Overview"],...(state.details?[[1,"Partner details"]]:[]),...(state.activity?[[3,"Activity"]]:[])];
@@ -425,12 +425,12 @@ function teamDialog(action,id){
  const form=content=>`<div class="fields">${content}</div>`;
  const save=async (kind,fields)=>{
    const result=await remote(kind,fields);
-   if(kind==="newOfficer"){
+   if(kind==="newOfficer"||kind==="deleteAccount"){
      state.units=result.team.people.filter(p=>p.role==="VP").map(p=>({department:p.department,name:p.name}));
      for(const t of state.targets)t["Department owner"]=state.units.find(u=>u.department===t.Department)?.name||"";
    }
    if(!result.saved)throw Error("Save not confirmed.");
-   if(["removeUser","transfer","createMember","editMember"].includes(kind))teamVP="";
+   if(["deleteAccount","removeUser","transfer","createMember","editMember"].includes(kind))teamVP="";
    state={...state,team:result.team,partners:state.partners.map(r=>{
      const person=result.team.people.find(x=>x.id===r.delegate);
      if(kind==="setLeader"||kind==="access"||!r.delegate||state.role!=="Admin")return r;
@@ -439,6 +439,20 @@ function teamDialog(action,id){
    })};
    if(result.welcome)return ()=>{$("notice").textContent=result.welcome==="sent"?"Access granted. Welcome email sent.":"Access granted. Email not confirmed. Share https://bcx-connect-thyna.vercel.app/ directly."};
  };
+ if(action==="deleteAccount"){
+   if(state.role!=="Admin"||!person||person.role==="Admin")return;
+   const reports=people.filter(p=>p.leader===id||p.vp===id);
+   const identity='<p><strong>'+esc(person.name)+'</strong> · '+esc(person.role)+'<br>'+esc(person.email)+'</p>';
+   if(reports.length)return modal("Reassign the team first",identity+"<p>Use Edit profile to move these accounts before deleting their manager.</p>"+reports.map(p=>btn("Edit "+p.name,"editMember",p.id)).join(""));
+   const count=tasks.filter(t=>t.person===id).length;
+   const extra=person.role==="VP"?" Partner records keep the former VP’s name until you assign a replacement.":"";
+   modal("Delete account permanently?",identity+'<p>This removes sign-in access, partner assignments and '+count+' assigned tasks with their updates. Partner records and outreach history stay intact.'+extra+'</p><p>This cannot be undone. To pause access instead, use Revoke access.</p>'+field("confirmEmail","","email","Type the account email to confirm",true),async v=>{
+     if(v.confirmEmail.trim().toLowerCase()!==person.email.toLowerCase())throw Error("Email does not match.");
+     await save("deleteAccount",{person:id,role:person.role,confirmEmail:v.confirmEmail});
+     return ()=>$("notice").textContent=person.name+"’s account was deleted.";
+   },"Delete permanently");
+   return;
+ }
  if(action==="setLeader"){
    const leaders=people.filter(p=>p.role==="Team leader"&&p.vp===person.vp&&!p.disabled);
    return modal("Assign team leader",`<p>${esc(person.name)}</p><label>Reports to<select name="leader"><option value="">Directly to VP</option>${leaders.map(p=>`<option value="${esc(p.id)}" ${person.leader===p.id?"selected":""}>${esc(p.name)}</option>`).join("")}</select></label>${leaders.length?"":"<p>Add a team leader in this department first.</p>"}`,v=>save("setLeader",{person:id,leader:v.leader}),"Save assignment");
@@ -1291,7 +1305,7 @@ document.addEventListener("click",async e=>{
     break;
    }
    teamDialog(action,id);syncLeader();break;
- case "setLeader":case "newOfficer":case "viewer":case "access":case "editMember":case "createMember":case "transfer":case "removeUser":case "restoreUser":case "task":case "progress":teamDialog(action,id);syncLeader();break;
+ case "deleteAccount":case "setLeader":case "newOfficer":case "viewer":case "access":case "editMember":case "createMember":case "transfer":case "removeUser":case "restoreUser":case "task":case "progress":teamDialog(action,id);syncLeader();break;
  case "close":$("dialog").close();break;
  case "pick":{focused=id;const pane=document.querySelector(".spotList"),pos=pane?.scrollTop;render();if(pos)document.querySelector(".spotList").scrollTop=pos;break;}
  case "mode":mode=id;render();break;

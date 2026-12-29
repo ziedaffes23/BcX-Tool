@@ -761,6 +761,32 @@ module.exports = async function handler(req,res) {
     }
     const action=login?"read":payload.action;
     if(user.teamAccess===false)check(!["assignTask","updateTask","manageTask","delegate"].includes(action));
+    if(action==="deleteAccount"){
+      check(user.role==="Admin");
+      const db=store.db;
+      const person=store.users.find(p=>p.id===payload.person);
+      check(person&&person.role!=="Admin"&&person.id!==user.id);
+      const list=junior(person)?"members":person.role==="Viewer"?"viewers":"leadership";
+      check(db[list]?.some(x=>x.id===person.id),"This account is managed outside the roster.",409);
+      check(typeof payload.confirmEmail==="string"&&payload.confirmEmail.trim().toLowerCase()===person.email.toLowerCase()&&payload.role===person.role,"Account details changed or email does not match. Check the user and try again.",409);
+      check(!db.members.some(m=>m.leader===person.id||m.vp===person.id),"Reassign this person’s team before deleting the account.",409);
+      const uid=reminders.ownerKey(person);
+      db[list]=db[list].filter(x=>x.id!==person.id);
+      db.tasks=db.tasks.filter(t=>t.person!==person.id);
+      db.assignments=db.assignments.filter(a=>a.person!==person.id&&a.vp!==person.id);
+      db.devices=(db.devices||[]).filter(d=>d.uid!==uid);
+      db.blocked=db.blocked.filter(id=>id!==person.id);
+      for(const k of ["versions","revisions","vpAuth"])if(db[k])delete db[k][person.id];
+      if(db.photos)delete db.photos[uid];
+      for(const actor of Object.values(db.actors)){
+        if(actor.id!==person.id)continue;
+        if(actor.invite==="pending")actor.invite="cancelled";
+        delete actor.invitee;
+      }
+      store.users=store.users.filter(x=>x.id!==person.id);
+      await persist(store);
+      return res.json({data:{saved:true,team:teamView(store,user)}});
+    }
     if(action==="clearRevokedRoster"){
       check(user.role==="Admin"&&!store.db.leadership);
       const others=store.users.filter(x=>x.role!=="Admin");
