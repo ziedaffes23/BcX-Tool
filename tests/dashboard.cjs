@@ -56,6 +56,12 @@ for(const phone of [true,false]){
  run('sample["Funnel Stage"]="LEAD";sample.Notes="";$("dialog").close()');
 }
 console.log("PASS calling, callback validation, scorecards, handover and delivery");
+run('state.photo="https://lh3.googleusercontent.com/a/test";switchView(7)');
+assert(w.document.querySelector(".dayRole .self11+img"));
+assert(w.document.querySelector("#connection .accountPhoto"));
+run('state.photo="";render()');
+assert(!w.document.querySelector(".self11, .accountPhoto"));
+console.log("PASS personal avatar, department badge and fallback");
 dom.window.close();
 })().catch(e=>{console.error(e);process.exit(1)});
 

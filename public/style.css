@@ -1157,3 +1157,10 @@ body:not(.locked) #dock4:not(:empty){display:flex;position:fixed;bottom:0;inset-
 
 .brand img,.appLockup img{border-radius:28%;object-fit:contain}
 .portal .story{background:#0f121b url("bcx-logo.png") center/contain no-repeat;color:white}.story .lcLockup img{filter:brightness(0) invert(1)}.story #orbit,.portal .appLockup{display:none}.story .byIM{color:#ccd1de}.story .byIM b{border-color:#ffffff40}@media(max-width:760px){.portal .story{min-height:205px;background-size:255px}.story .lcLockup{display:none}}
+
+.portrait11{position:relative;display:inline-flex;align-items:center;flex:none}
+.portrait11 .self11,#desk .home4 .dayRole .portrait11 .self11{display:block;width:40px;height:40px;object-fit:cover;border-radius:50%;padding:0;outline:2px solid #ffffff55}
+.portrait11 .self11+.avatar{display:none}
+#desk .home4 .dayRole .portrait11 .self11{width:62px;height:62px}
+#desk .home4 .dayRole .portrait11 .self11+img{position:absolute;right:-4px;bottom:-2px;width:26px;height:26px;border-radius:50%;box-shadow:0 0 0 2px #222839}
+@media(max-width:700px){#desk .home4 .dayRole .portrait11 .self11{width:42px;height:42px}#desk .home4 .dayRole .portrait11 .self11+img{width:19px;height:19px;padding:2px}}

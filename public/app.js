@@ -386,7 +386,7 @@ function teamPage(){
    <div class="split"><small>${late(t)?"Overdue":"Due"} ${esc(t.due)} · Assigned by ${esc(t.by)}</small>${state.role==="LCP"?"":admin?btn("Manage","manage",t.id):btn("Update","progress",t.id)}</div>
    ${t.updates.length?`<details><summary>${t.updates.length} ${t.updates.length===1?"update":"updates"} · ${esc(date(t.updates[0].at))}</summary>${t.updates.map(u=>`<p><small>${esc(u.by)} · ${esc(date(u.at))} · ${esc(u.status)}</small><br>${esc(u.note)}</p>`).join("")}</details>`:""}
   </article>`).join("");
-  return `<section class="surface teamCard"><div class="split"><div class="identity"><b class="avatar shade1">${initials(m.name)}</b><div><strong>${esc(m.name)}</strong><small>${esc(m.role)} · ${esc(people.find(u=>u.id===m.leader)?.name||state.team.leader||vp)}</small></div></div>${self||state.role==="LCP"||state.team.self===m.id?"":btn("Assign task","task",m.id,"primary")}</div>
+  return `<section class="surface teamCard"><div class="split"><div class="identity">${state.photo&&m.id===state.team.self?portrait11():`<b class="avatar shade1">${initials(m.name)}</b>`}<div><strong>${esc(m.name)}</strong><small>${esc(m.role)} · ${esc(people.find(u=>u.id===m.leader)?.name||state.team.leader||vp)}</small></div></div>${self||state.role==="LCP"||state.team.self===m.id?"":btn("Assign task","task",m.id,"primary")}</div>
    ${state.role==="VP"&&!m.disabled?btn("Assign target","assignTarget",m.id,"primary"):""}${m.role==="Member"&&!m.disabled&&(state.role==="Admin"||state.role==="VP"&&state.permissions?.team)?btn(m.leader?"Change team leader":"Assign team leader","setLeader",m.id):""}${metrics(m)}<div class="meter"><i style="width:${work.length?done/work.length*100:0}%"></i></div>
    <small>${done} of ${work.length} tasks complete · ${work.filter(late).length} overdue</small>
    ${cards||'<p class="sub">No tasks assigned yet.</p>'}</section>`;
@@ -400,7 +400,7 @@ function userPage(){
  const people=state.team.people;
  return `<section class="surface accounts"><div class="split"><h2>Workspace access</h2>${btn("Refresh","refresh")}</div>
  <p class="guide">New and restored accounts receive a welcome email with the Google sign-in link. Revoking access signs them out on their next request and keeps their work.</p>
- ${people.map(p=>`<div class="account"><div class="identity"><b class="avatar shade0">${initials(p.name)}</b><div><strong>${esc(p.name)}</strong><small>${esc(p.email)}</small></div></div>
+ ${people.map(p=>`<div class="account"><div class="identity">${state.photo&&p.id===state.team.self?portrait11():`<b class="avatar shade0">${initials(p.name)}</b>`}<div><strong>${esc(p.name)}</strong><small>${esc(p.email)}</small></div></div>
  <div><b>${p.role==="Viewer"?"LCVP · Read only":p.role==="Admin"?"LCVP IM · Admin":esc(p.role)}</b><small>${p.disabled?"Access revoked":p.department||p.departments?.join(" · ")||esc(people.find(x=>x.id===(p.leader||p.vp))?.name||"Active")}</small></div>
  <div class="buttons">${p.role==="Admin"?"Protected":(p.role==="VP"?btn("Permissions","newOfficer",p.id):p.role==="Viewer"?btn("Edit dashboard","viewer",p.id):["Member","Team leader"].includes(p.role)?btn("Edit profile","editMember",p.id):"")+btn(p.disabled?"Restore access":"Revoke access","access",p.id,p.disabled?"primary":"textAction")+(p.disabled&&["Member","Team leader"].includes(p.role)?btn("Delete","removeUser",p.id):"")}</div></div>`).join("")}</section>`;
 }
@@ -586,7 +586,7 @@ function welcomeBanner(message,action){
  const {unit,first}=welcomeIdentity();
  const logo=unit==="IM"?'<img src="im.png" alt="IM">':unit==="LC Thyna"?'<img src="lc-thyna.png" alt="">':badgeArt(unit);
  const day=new Date().toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",timeZone:"Africa/Tunis"});
- return `<section class="dayHero"><div class="dayIntro"><div class="dayRole">${logo}<div><b>${esc(profileTitle())}</b><small>LC THYNA · ${esc(state.term6||"27.28")}</small></div></div><p>${esc(day)}</p><h1>Welcome, ${esc(first)}<span>.</span></h1><div class="dayMessage">${esc(message)}</div><div class="buttons">${action}${state.role==="Admin"?btn("Manage goals","goals"):state.role==="Viewer"?btn("Refresh","refresh"):btn("My calendar","calendar")}</div></div><div class="dayArt">${mascot()}</div></section>`;
+ return `<section class="dayHero"><div class="dayIntro"><div class="dayRole">${portrait11(logo)}<div><b>${esc(profileTitle())}</b><small>LC THYNA · ${esc(state.term6||"27.28")}</small></div></div><p>${esc(day)}</p><h1>Welcome, ${esc(first)}<span>.</span></h1><div class="dayMessage">${esc(message)}</div><div class="buttons">${action}${state.role==="Admin"?btn("Manage goals","goals"):state.role==="Viewer"?btn("Refresh","refresh"):btn("My calendar","calendar")}</div></div><div class="dayArt">${mascot()}</div></section>`;
 }
 
 function profile(r){
@@ -1156,6 +1156,10 @@ async function googleSetup(){
 }
 
 
+function portrait11(badge=""){
+ if(!state.photo)return badge;
+ return '<span class="portrait11"><img class="self11" referrerpolicy="no-referrer" alt="Your Google profile photo" src="'+esc(state.photo)+'" onerror="this.parentElement.classList.add(&quot;missing11&quot;);this.remove()">'+(badge||'<b class="avatar">'+initials(member)+'</b>')+'</span>';
+}
 function profilePic(){
  return (state.photo?`<img class="accountPhoto" referrerpolicy="no-referrer" src="${esc(state.photo)}" alt="" onerror="this.remove()">`:"")+`<b class="avatar">${initials(member)}</b>`;
 }
@@ -1219,11 +1223,12 @@ function openReminder(){
 }
 
 function workspace(){
+ const me=state.photo?'<div class="identity">'+portrait11()+'<strong>'+esc(member)+'</strong></div>':"";
  if(window.BCX_LOCAL)return modal("Offline copy","Edits in this file stay on this device.");
  if(live){
-   if(state.role==="Viewer")return modal("Team workspace",btn("Sign out","logout"));
-   if(state.role!=="Admin")return modal("Team workspace",`<p>Signed in as ${esc(member)} · ${esc(profileTitle())}</p>${btn("Phone reminders","phone5")} ${btn("My calendar","calendar")} ${btn("Sign out","logout")}`);
-   modal("Team workspace",`<p>Signed in as ${esc(member)}. Changes save automatically to Google Sheets.</p><p class="sub"><a href="${esc(state.sheet)}" target="_blank" rel="noopener">Open workbook ↗</a></p>${btn("Google sign-in","googleSetup")} ${btn("Phone reminders","phone5")} ${btn("My calendar","calendar")} ${btn("Sign out","logout")}`);
+   if(state.role==="Viewer")return modal("Team workspace",me+btn("Sign out","logout"));
+   if(state.role!=="Admin")return modal("Team workspace",me+`<p>Signed in as ${esc(member)} · ${esc(profileTitle())}</p>${btn("Phone reminders","phone5")} ${btn("My calendar","calendar")} ${btn("Sign out","logout")}`);
+   modal("Team workspace",me+`<p>Signed in as ${esc(member)}. Changes save automatically to Google Sheets.</p><p class="sub"><a href="${esc(state.sheet)}" target="_blank" rel="noopener">Open workbook ↗</a></p>${btn("Google sign-in","googleSetup")} ${btn("Phone reminders","phone5")} ${btn("My calendar","calendar")} ${btn("Sign out","logout")}`);
    return;
  }
  }
