@@ -57,7 +57,7 @@ function crmRequest(req){
     }
     else if(req.action==="contact"){
       const officerName=member==="Zied Affes"&&req.officer?req.officer:member;
-      contact_(req,officerName);
+      const stage=contact_(req,officerName);if(stage)return stage;
       syncPartner_(req.partnerId);
     }
     else throw Error("Unknown action.");
@@ -93,7 +93,16 @@ function contact_(req,member){
   const p=readTable_("partners"),r=p.rows.find(row=>row.ID===req.partnerId);
   if(!r||!r.Owner||r.Owner!==member)throw Error("Only the assigned VP can record outreach. Check the assignment.");
   const t=readTable_("activities"),existing=t.rows.find(x=>x["Event ID"]===req.id);
-  if(existing){
+  const sending=req.type==="Email";
+  if(sending){
+    if(!["reserve","complete","failed"].includes(req.phase)||!/^[-a-z0-9._+]+@aiesec[.]net$/i.test(req.sender))throw Error("Reconnect Gmail to send.");
+    if(req.phase!=="reserve"&&(!existing||existing.Type!=="Email"||existing.Delivery!=="Pending"||existing["Partner ID"]!==r.ID||existing["Responsible VP"]!==member||existing["Proof / documents"]!==req.to||!existing.Output.startsWith("From: "+req.sender+"\n")))throw Error("Missing email reservation.");
+    if(req.phase==="failed"){
+      writeRow_(t,t.rows.indexOf(existing),{...existing,Delivery:"Failed",Outcome:"Email rejected"});SpreadsheetApp.flush();return {failed:true};
+    }
+  }
+  if(existing&&(!sending||req.phase==="reserve")){
+    if(sending&&existing.Delivery!=="Sent")throw Error("Check Gmail Sent before retrying. Reopen the partner for a new message.");
     if(existing["Partner ID"]!==r.ID || existing["Responsible VP"]!==member)throw Error("Action ID mismatch.");
     if(existing.Delivery==="Pending"||existing.Delivery==="Check sent mail")throw Error("Check the sender’s sent mail before taking another action.");
     return;
@@ -104,17 +113,13 @@ function contact_(req,member){
   const email=req.type==="Email",to=String(r.Email||"").trim();
   if(email){
     if(!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to)||/^x@x\.x$/i.test(to)||to!==req.to||!String(req.subject||"").trim()||/[\r\n]/.test(req.subject))throw Error("Check the saved recipient and subject.");
-    if(t.rows.some(x=>x["Partner ID"]===r.ID&&x.Type==="Email"&&["Pending","Check sent mail"].includes(x.Delivery)))throw Error("Resolve the previous pending delivery in the log before sending.");
-    if(MailApp.getRemainingDailyQuota()<1)throw Error("The sender’s daily email quota has been reached.");
+    if(t.rows.some(x=>x!==existing&&x["Partner ID"]===r.ID&&x.Type==="Email"&&["Pending","Check sent mail"].includes(x.Delivery)))throw Error("Resolve the previous pending delivery in the log before sending.");
   }
-  const attachment=email&&req.attachment?pdfBlob_(req.attachment):null;
-  const event={"Event ID":req.id,"Partner ID":r.ID,Partner:r.Name,"Recorded at":new Date().toISOString(),"Responsible VP":member,Type:req.type,Outcome:email?"Email sent":req.outcome,Output:email?req.subject+(attachment?"\nPDF: "+req.attachment.name:"")+"\n\n"+req.output:req.output,"Next follow-up":req.nextDate||"","Proof / documents":email?to:req.proof||"",Actor:member,Delivery:email?"Pending":"Recorded"};
-  const index=t.rows.length;writeRow_(t,index,event);SpreadsheetApp.flush();
-  if(email){
-    try{MailApp.sendEmail({...(attachment?{attachments:[attachment]}:{}),to,subject:req.subject,body:req.output,name:"AIESEC in Thyna · "+member});}
-    catch(error){event.Delivery="Check sent mail";writeRow_(t,index,event);SpreadsheetApp.flush();throw Error("Delivery uncertain. Check sent mail before retrying.");}
-    event.Delivery="Sent";writeRow_(t,index,event);SpreadsheetApp.flush();
-  }
+  const attachment=email&&req.attachment;
+  const event={"Event ID":req.id,"Partner ID":r.ID,Partner:r.Name,"Recorded at":new Date().toISOString(),"Responsible VP":member,Type:req.type,Outcome:email?(existing?"Email sent":"Sending"):req.outcome,Output:email?"From: "+req.sender+"\n"+req.subject+(attachment?"\nPDF: "+req.attachment.name:"")+"\n\n"+req.output:req.output,"Next follow-up":req.nextDate||"","Proof / documents":email?to:req.proof||"",Actor:member,Delivery:email?"Pending":"Recorded"};
+  if(email&&existing)event.Delivery="Sent";
+  writeRow_(t,existing?t.rows.indexOf(existing):t.rows.length,event);SpreadsheetApp.flush();
+  if(email&&!existing)return {ready:true};
   if(!r["Funnel Stage"]||r["Funnel Stage"]==="LEAD")r["Funnel Stage"]="CONTACTED";
   if(req.nextDate)r["Next follow-up"]=req.nextDate;
   writeRow_(p,p.rows.indexOf(r),r);

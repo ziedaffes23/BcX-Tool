@@ -786,6 +786,16 @@ async function uploadPdf(file){
 }
 
 
+let gmail=null;
+function connectMailbox(r){
+ modal("Connect your Gmail",'<p>Send from <strong>'+esc(state.senderEmail)+'</strong>. Partner replies go straight to your inbox.</p><p class="guide">Allow BcX Connect to send email. We won’t ask to read your inbox. You’ll review the message before sending.</p>',async()=>{
+   if(!state.mailClientId)throw Error("Reload the dashboard to connect Gmail.");
+   const key="mail-"+crypto.randomUUID();
+   sessionStorage.setItem("bcx.mail",JSON.stringify({key,partner:r.ID,email:state.senderEmail}));
+   const query=new URLSearchParams({client_id:state.mailClientId,redirect_uri:location.origin+"/",response_type:"token",state:key,login_hint:state.senderEmail,hd:"aiesec.net",scope:"openid email https://www.googleapis.com/auth/gmail.send"});
+   location.assign("https://accounts.google.com/o/oauth2/v2/auth?"+query);
+ },"Connect Gmail");
+}
 function outreach(r,type,schedule=false){
  if(!r.Owner)return edit(r,true,type);
  if(!ownWork(r))throw Error("Only the assigned teammate or responsible VP can log outreach.");
@@ -793,7 +803,8 @@ function outreach(r,type,schedule=false){
  const message="Bonjour,\n\nJe suis "+(live?member:r.Owner)+", membre de l’équipe AIESEC à Thyna. Nous souhaitons échanger avec "+r.Name+" sur vos priorités et explorer une collaboration autour du développement des jeunes.\n\nSeriez-vous disponible pour un échange de 15 minutes cette semaine ?\n\nBien cordialement,\n"+(live?member:r.Owner)+"\nAIESEC à Thyna";
  const info=`<p>${esc(r.Name)} · ${esc(live?member:r.Owner)} · ${esc(date(new Date().toISOString()))}</p>`;
  if(email&&(!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(r.Email?.trim()||"")||/^x@x\.x$/i.test(r.Email.trim())))return modal("Verify recipient",info+'<p class="msg">Add a valid partner email before sending.</p>'+(fieldTeam()?"<p>Ask your VP to correct the address.</p>":btn("Edit partner","edit",r.ID)));
- const form=email?`<p>To ${esc(r.Email)}</p>${fieldTeam()?'<p class="guide">Sent through the LC’s connected Google account under your VP’s name. Your name and contact email will appear at the end.</p>':""}${live?"":'<p class="msg">Preview only. Sign in to send and save the email to the team log.</p>'}<div class="fields">${field("subject","AIESEC à Thyna × "+r.Name+" | Proposition de partenariat","text","Subject",true)}${field("nextDate","","date","Next follow-up")}${field("output",message,"area","Message",true)}${pdfInput()}<label class="wide proposalFlag"><input type="checkbox" name="proposal" value="yes"> This email sends a proposal · Move to Proposal after sending</label></div>`:`<p class="sub">${phone?'<a href="tel:'+phone+'">Dial '+esc(r.Phone)+'</a>':"Phone unavailable"}</p><div class="fields">${type==="Meeting"?field("meetingType","",["","Virtual Meeting","Physical Meeting"],"Meeting format",true):""}${field("outcome",schedule?"Meeting booked":"",["","Interested","No answer","Call back","Meeting booked","Proposal requested","Proposal sent","Negotiation started","Declined","Wrong number","Completed"],"Outcome",true)}${field("nextDate","","date","Next follow-up")}${field("output","","area","Output / conversation notes",true)}${field("proof","","url","Document or proof link")}${planningFields()}</div>`;
+ if(email&&live&&(!gmail||gmail.email!==state.senderEmail||gmail.until<Date.now()))return connectMailbox(r);
+ const form=email?`<p>To ${esc(r.Email)}</p>${live?'<p class="guide">From '+esc(state.senderEmail)+' · Replies go directly to you.</p>':""}${live?"":'<p class="msg">Preview only. Sign in to send and save the email to the team log.</p>'}<div class="fields">${field("subject","AIESEC à Thyna × "+r.Name+" | Proposition de partenariat","text","Subject",true)}${field("nextDate","","date","Next follow-up")}${field("output",message,"area","Message",true)}${pdfInput()}<label class="wide proposalFlag"><input type="checkbox" name="proposal" value="yes"> This email sends a proposal · Move to Proposal after sending</label></div>`:`<p class="sub">${phone?'<a href="tel:'+phone+'">Dial '+esc(r.Phone)+'</a>':"Phone unavailable"}</p><div class="fields">${type==="Meeting"?field("meetingType","",["","Virtual Meeting","Physical Meeting"],"Meeting format",true):""}${field("outcome",schedule?"Meeting booked":"",["","Interested","No answer","Call back","Meeting booked","Proposal requested","Proposal sent","Negotiation started","Declined","Wrong number","Completed"],"Outcome",true)}${field("nextDate","","date","Next follow-up")}${field("output","","area","Output / conversation notes",true)}${field("proof","","url","Document or proof link")}${planningFields()}</div>`;
  modal(schedule?"Schedule meeting":type,info+form,email&&!live?null:async values=>{
   if(schedule&&!values.output.trim())values.output=values.meetingType;
   if(!values.output.trim())throw Error("Add the message or outcome notes.");
@@ -803,7 +814,7 @@ function outreach(r,type,schedule=false){
    values.nextDate=values.nextDate||values.when.slice(0,10);
   }
   const attachment=email?await uploadPdf($("partnerPdf").files[0]):undefined;
-  const saved=await contact({...values,attachment,type:values.meetingType||type,id,partnerId:r.ID,owner:r.Owner,to:(r.Email||"").trim()});switchView(1);
+  const saved=await contact({...values,gmailToken:email?gmail?.token:undefined,attachment,type:values.meetingType||type,id,partnerId:r.ID,owner:r.Owner,to:(r.Email||"").trim()}).catch(err=>{if(email&&/connect Gmail/i.test(err.message))gmail=null;throw err});switchView(1);
   if(saved?.stageWarning||saved?.meeting)return ()=>{
    if(saved.meeting)calendarPanel(saved.eventId);
    if(saved.stageWarning)$("notice").textContent="Outreach saved. Stage update unconfirmed. Refresh and check the stage before changing it manually.";
@@ -898,7 +909,17 @@ window.addEventListener("pageshow",e=>{if(e.persisted&&!live)location.reload()})
 async function openWorkspace(){
  const status=$("loginError"),slot=$("googleButton"),admin=$("submitLogin");
  const params=new URLSearchParams(location.hash.slice(1));
- const callback=params.has("id_token")||params.has("error");
+ const mail=params.get("state")?.startsWith("mail-");
+ let resume;
+ if(mail||params.has("access_token")){
+   history.replaceState(null,"","/");
+   resume=JSON.parse(sessionStorage.getItem("bcx.mail")||"null");
+   sessionStorage.removeItem("bcx.mail");
+   if(resume&&resume.key===params.get("state")&&params.get("access_token")&&params.get("scope")?.split(" ").includes("https://www.googleapis.com/auth/gmail.send")){
+     gmail={token:params.get("access_token"),email:resume.email,until:Date.now()+1000*(Number(params.get("expires_in")||3600)-60)};
+   }else gmail=null;
+ }
+ const callback=!mail&&(params.has("id_token")||params.has("error"));
  admin.disabled=true;
  slot.replaceChildren();
  status.style.color="#d5d9e6";
@@ -921,6 +942,11 @@ async function openWorkspace(){
    member=next.member;state=next;live=true;
    status.textContent="";
    switchView(7);
+   if(mail){
+     const partner=state.partners?.find(x=>x.ID===resume?.partner);
+     if(gmail&&state.senderEmail===gmail.email&&partner&&ownWork(partner))outreach(partner,"Email");
+     else modal("Email","<p>No message sent. Open the partner and choose Email to continue with your AIESEC account.</p>");
+   }
    if(next.refreshPending){
      $("syncStatus").textContent="Updating…";
      checkForTeamChanges();
@@ -1058,7 +1084,7 @@ document.addEventListener("click",async e=>{
  case "schedule":outreach(r,"Meeting",true);break;
  case "workspace":workspace();break;
  case "googleSetup":await googleSetup();break;
- case "logout":teamVP="";await remote("logout");window.google?.accounts?.id?.disableAutoSelect();$("googleButton").replaceChildren();$("googleAccess").hidden=true;member="";live=false;state=localState();$("dialog").close();switchView(0);initGoogle();break;
+ case "logout":gmail=null;teamVP="";await remote("logout");window.google?.accounts?.id?.disableAutoSelect();$("googleButton").replaceChildren();$("googleAccess").hidden=true;member="";live=false;state=localState();$("dialog").close();switchView(0);initGoogle();break;
  case "goal":{
  const t=state.targets.find(x=>x.Department===id);
  modal(id+" · "+t["Department owner"],'<div class="fields">'+field("Signed target",t["Signed target"],"number")+'</div>',v=>saveRecord("targets",t,{...t,...v}));break;

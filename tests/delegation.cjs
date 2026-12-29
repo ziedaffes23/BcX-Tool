@@ -30,7 +30,10 @@ const book={partners:[
  {ID:"B",Name:"Beta",Owner:"Fatma Guermazi","Funnel Stage":"LEAD"}],targets:[],activities:[]};
 let lastAttachment;
 global.fetch=async(endpoint,options)=>{
+ if(endpoint.includes("userinfo"))return {ok:true,json:async()=>({email_verified:true,hd:"aiesec.net",email:"junior@aiesec.net"})};
+ if(endpoint.includes("gmail.googleapis.com")){assert(options.body.includes("From: junior@aiesec.net"));return {ok:true}}
  const p=JSON.parse(options.body);
+ if(p.phase==="reserve")return {json:async()=>({data:{ready:true}})};
  const r=book.partners.find(x=>x.ID===p.partnerId);
  if(p.action==="contact"){
    lastAttachment=p.attachment;assert.equal(r.Owner,p.owner);
@@ -84,8 +87,8 @@ global.fetch=async(endpoint,options)=>{
  for(const attachment of [{...pdf,name:"bad.exe"},{...pdf,data:"invalid"},{...pdf,data:"A".repeat(2796205)}]){
    await run(m.session,"contact",{...p,id:"bad-file-test-002",type:"Email",subject:"Test",to:"alpha@example.invalid",attachment},400);
  }
- await run(m.session,"contact",{...p,id:"activity-test-002",attachment:pdf,type:"Email",subject:"Test",to:"alpha@example.invalid"});
- assert.deepEqual(lastAttachment,pdf);
+ await run(m.session,"contact",{...p,id:"activity-test-002",gmailToken:"fake",attachment:pdf,type:"Email",subject:"Test",to:"alpha@example.invalid"});
+ assert.deepEqual(lastAttachment,{name:pdf.name});
  console.log("PASS attachment forwarding and rejection checks");
  assert.match(book.activities[1].Output,/junior@aiesec.net/);
  for(const actor of [m.session,tl.session,v,z]){
@@ -139,7 +142,7 @@ global.fetch=async(endpoint,options)=>{
    assert.equal(book.partners[0]["Funnel Stage"],expected);
  };
  await step("Follow-up","Proposal requested","FIRST_MEETING");
- await step("Email","","PROPOSAL",{proposal:"yes"});
+ await step("Email","","PROPOSAL",{gmailToken:"fake",subject:"Test",to:"alpha@example.invalid",proposal:"yes"});
  await step("Physical Meeting","Completed","PROPOSAL");
  await step("Cold call","Negotiation started","NEGOTIATION");
  for(const closed of ["CONTRACT_SIGNED","LOST"]){

@@ -125,7 +125,7 @@ function scopeData(store,user,snapshot){
    if(junior(user)&&!ids.has(e["Partner ID"])&&!mine)return [];
    return [{...e,...(tracked&&actor.meeting?{meeting:{...actor.meeting,invite:actor.invite}}:{}),Actor:tracked?actor.name:e.Actor||e["Responsible VP"],actorId:tracked?actor.id:"",actorRole:tracked?actor.role:"VP"}];
  });
- return {partners,activities,targets:junior(user)?[]:targets,units,department:user.department,permissions:limited?{performance:user.performance,team:user.teamAccess,activity:user.activity}:undefined,member:user.name,role:user.role,team,
+ return {partners,activities,targets:junior(user)?[]:targets,units,department:user.department,permissions:limited?{performance:user.performance,team:user.teamAccess,activity:user.activity}:undefined,senderEmail:user.email,mailClientId:store.db.googleClientId,member:user.name,role:user.role,team,
    ...(user.role==="Admin"?{sheet:"https://docs.google.com/spreadsheets/d/1z1mDq9hf3hDdhuCxKNcwryuEYOFcAc2SnnJNbIslRlw/edit#gid=0"}:{})};
 }
 function milestone(p){
@@ -230,6 +230,50 @@ async function collectPdf(user,pdf){
 }
 
 
+function mimeMail(req){
+ const boundary="bcx_"+req.id, pdf=req.attachment;
+ const wrap=data=>data.replace(/.{76}(?=.)/g,"$&\r\n");
+ const base=s=>Buffer.from(s).toString("base64");
+ const subject=Array.from(req.subject).reduce((a,c)=>{
+   if(Buffer.byteLength(a.at(-1)+c)>42)a.push("");
+   a[a.length-1]+=c;return a;
+ },[""]).map(s=>"=?UTF-8?B?"+base(s)+"?=").join("\r\n ");
+ const lines=["From: "+req.sender,"Reply-To: "+req.sender,"To: "+req.to,"Subject: "+subject,"MIME-Version: 1.0"];
+ if(pdf)lines.push('Content-Type: multipart/mixed; boundary="'+boundary+'"',"","--"+boundary);
+ lines.push("Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: base64","",wrap(base(req.output)));
+ if(pdf){
+   const name=pdf.name.replace(/[^a-zA-Z0-9._ -]/g,"_");
+   lines.push("--"+boundary,"Content-Type: application/pdf",'Content-Disposition: attachment; filename="'+name+'"',"Content-Transfer-Encoding: base64","",wrap(pdf.data),"--"+boundary+"--");
+ }
+ return lines.join("\r\n")+"\r\n";
+}
+async function personalMail(user,token,request,record){
+ const sender=String(user.email||"").toLowerCase();
+ const reconnect="Reopen Email and connect Gmail with "+sender+".";
+ check(/^[-a-z0-9._+]+@aiesec\.net$/.test(sender)&&typeof token==="string"&&/^[\w.~+/-]+=*$/.test(token),reconnect,400);
+ check(/^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(request.to)&&request.subject.trim()&&request.subject.length<=500&&!/[\r\n]/.test(request.subject),"Check recipient and subject.",400);
+ const headers={Authorization:"Bearer "+token};
+ const identity=await fetch("https://openidconnect.googleapis.com/v1/userinfo",{headers,redirect:"error",signal:AbortSignal.timeout(10000)});
+ const info=identity.ok?await identity.json():{};
+ check(info.email_verified===true&&info.hd==="aiesec.net"&&info.email?.toLowerCase()===sender,reconnect,400);
+ const body=mimeMail({...request,sender});
+ const log={...request,sender,attachment:request.attachment?{name:request.attachment.name}:undefined};
+ const reservation=await record({...log,phase:"reserve"});
+ if(reservation?.saved)return reservation;
+ check(reservation?.ready===true,"Could not confirm recipient. No email sent.",409);
+ let response;
+ try{
+   response=await fetch("https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media",{
+     method:"POST",headers:{...headers,"Content-Type":"message/rfc822"},body,redirect:"error",signal:AbortSignal.timeout(45000)});
+ }catch{}
+ if(response?.status>=400&&response.status<500&&response.status!==408){
+   await record({...log,phase:"failed"});
+   check(false,"Gmail rejected the message. "+reconnect,400);
+ }
+ check(response?.ok,"Delivery uncertain. Check Gmail Sent before retrying.",409);
+ try{return await record({...log,phase:"complete"});}
+ catch{check(false,"Gmail sent your email. The activity log needs review. Do not resend.",409);}
+}
 async function operate(store,user,p,endpoint,config){
  if(user.role==="Viewer"){
    check(p.action==="read");
@@ -335,7 +379,7 @@ async function operate(store,user,p,endpoint,config){
    if(p.type==="Email")request.output+="\n\nContact AIESEC · "+user.name+" | "+user.email;
    else request.output=user.name+" · "+request.output;
  }
- const result=await workbook(endpoint,owner,request);
+ const result=p.type==="Email"?await personalMail(user,p.gmailToken,request,msg=>workbook(endpoint,owner,msg)):await workbook(endpoint,owner,request);
  const progress={};
  const target=milestone(p);
  if(target&&result.saved){
