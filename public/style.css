@@ -1156,3 +1156,4 @@ body:not(.locked) #dock4:not(:empty){display:flex;position:fixed;bottom:0;inset-
 @media(max-width:680px){.home4 .desk6{padding:16px;gap:10px}.desk6>div:last-child{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.desk6 button{font-size:13px;padding:8px;white-space:normal}.pulse6{padding:14px}#form .pulse6~.fields input,#form .pulse6~.fields textarea,#form .pulse6~.fields select{font-size:16px}}
 
 .brand img,.appLockup img{border-radius:28%;object-fit:contain}
+.portal .story{background:#0f121b url("bcx-logo.png") center/contain no-repeat;color:white}.story .lcLockup img{filter:brightness(0) invert(1)}.story #orbit,.portal .appLockup{display:none}.story .byIM{color:#ccd1de}.story .byIM b{border-color:#ffffff40}@media(max-width:760px){.portal .story{min-height:205px;background-size:255px}.story .lcLockup{display:none}}
