@@ -346,8 +346,13 @@ async function updateTeam(store,user,p){
      person.version=randomUUID();
    }
    Object.assign(person,{email,name:clean(p.name,75),...position(store,p,person)});
+ }else if(p.action==="setLeader"){
+   check(person?.role==="Member"&&!person.disabled&&(admin||user.role==="VP"&&user.teamAccess===true&&person.vp===user.id));
+   check(typeof p.leader==="string","Select a team leader.",400);
+   const updated=position(store,{role:"Member",leader:p.leader,vp:person.vp},person);
+   person.leader=updated.leader;
  }else if(p.action==="createMember"){
-   check(admin);
+   check(admin||user.role==="VP"&&user.teamAccess===true&&user.id===p.vp&&db.googleClientId&&!p.password);
    const name=clean(p.name,75),email=clean(p.email,180).toLowerCase();
    check(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&!users.some(x=>x.email===email),"Enter a new email address. Restore existing staff from Users.",400);
    check(users.some(x=>x.role==="VP"&&!x.disabled&&x.id===p.vp),"Select an active VP.",400);
@@ -603,7 +608,7 @@ module.exports = async function handler(req,res) {
     const priorEmail=store.users.find(u=>u.id===payload.person)?.email;
     async function teamResult(){
       const data={saved:true,team:teamView(store,user)};
-      if(user.role!=="Admin"||!store.db.googleClientId)return data;
+      if(!store.db.googleClientId||user.role!=="Admin"&&!(action==="createMember"&&user.role==="VP"&&user.teamAccess===true))return data;
       const recipient=action==="createMember"?store.db.members.at(-1):
         action==="viewer"&&!payload.person?store.db.viewers.at(-1):
         ["editMember","viewer"].includes(action)||action==="access"&&payload.disabled===false?
@@ -611,7 +616,7 @@ module.exports = async function handler(req,res) {
       if(!recipient||recipient.disabled||action!=="access"&&action!=="createMember"&&recipient.email===priorEmail)return data;
       data.welcome="unconfirmed";
       try{
-        const result=await workbook(endpoint,user,{action:"welcome",email:recipient.email});
+        const result=await workbook(endpoint,store.users.find(u=>u.role==="Admin"),{action:"welcome",email:recipient.email});
         if(result?.sent)data.welcome="sent";
       }catch{console.warn("Welcome email not confirmed");}
       return data;
@@ -625,10 +630,10 @@ module.exports = async function handler(req,res) {
     if(store.db.googleClientId){
       check(action!=="resetVP");
       if(["createMember","editMember"].includes(action)){
-        check(!payload.password&&/^[^\s@]+@aiesec\.net$/i.test(String(payload.email).trim()),"Enter an @aiesec.net address for Google sign-in.",400);
+        check(!payload.password&&/^[a-z0-9._+-]+@aiesec\.net$/i.test(String(payload.email).trim()),"Enter an @aiesec.net address for Google sign-in.",400);
       }
     }
-    if(["resetVP","editMember","manageTask","createMember","removeUser","restoreUser","transfer","assignTask","updateTask"].includes(action)){
+    if(["setLeader","resetVP","editMember","manageTask","createMember","removeUser","restoreUser","transfer","assignTask","updateTask"].includes(action)){
       await updateTeam(store,user,payload);
       store.users=store.users.filter(p=>!junior(p)).concat(store.db.members);
       for(const u of store.users)if(!u.slot&&!junior(u)&&u.role!=="Viewer")u.disabled=store.db.blocked.includes(u.id);

@@ -1033,3 +1033,11 @@ body.locked #login{min-height:100dvh;display:grid;grid-template-columns:1fr;plac
 .dayArt .oct{width:100%;height:102%;bottom:-3%;right:0;animation:floatIM 7s ease-in-out infinite}
 @media(max-width:700px){#desk .dayHero{border-radius:21px;min-height:0}.dayIntro{padding:18px;max-width:100%;width:100%}.dayArt{inset:0 -4% auto auto;width:37%;height:118px}.dayRole{max-width:66%;font-size:12px}.dayRole img{width:35px;height:35px}#desk .dayIntro p{font-size:12px;margin:16px 0 14px}#desk .dayHero h1{font-size:30px}.dayMessage{font-size:14px}#desk .dayHero button{padding-inline:12px}}
 @media(prefers-reduced-motion:reduce){.dayArt .oct{animation:none}}
+.orgTree{display:grid;gap:12px;margin:14px 0 22px}
+.orgTree summary{font-weight:800;cursor:pointer;padding:6px 0}
+.orgTree small{color:#bcc7db;font-weight:500;font-size:12px;margin-left:8px}
+.orgTree .reports{padding-left:14px;margin-left:14px;border-left:2px solid #ff5858}
+#desk .orgTree .personLink{display:flex;width:100%;justify-content:space-between;align-items:center;text-align:left;padding:13px 15px;gap:8px;margin:7px 0;border-radius:13px;white-space:normal;background:#ffffff08}
+#desk .orgTree .personLink:hover{background:#ffffff15}
+.orgTree .personLink span:last-child{color:#ccd6eb;font-size:12px}
+@media(max-width:650px){.orgTree summary small,.orgTree .personLink small{display:block;margin:4px 0}.orgTree .reports{margin-left:5px;padding-left:8px}#desk .orgTree .personLink{align-items:flex-start;flex-direction:column}}

@@ -122,7 +122,7 @@ function metrics(m){
 }
 function roleControls(person){
  const team=state.team.people;
- return field("role",person?.role||"Member",["Member","Team leader"],"Team role",true)+`<label class="wide" id="reportsTo">Team leader<select name="leader"><option value="">Reports directly to VP</option>${team.filter(p=>p.role==="Team leader"&&p.id!==person?.id).map(p=>`<option data-vp="${p.vp}" value="${p.id}" ${person?.leader===p.id?"selected":""}>${esc(p.name)}</option>`).join("")}</select></label>`;
+ return field("role",person?.role||"Member",["Member","Team leader"],"Team role",true)+`<label class="wide" id="reportsTo">Team leader<select name="leader"><option value="">Reports directly to VP</option>${team.filter(p=>p.role==="Team leader"&&!p.disabled&&p.id!==person?.id).map(p=>`<option data-vp="${p.vp}" value="${p.id}" ${person?.leader===p.id?"selected":""}>${esc(p.name)}</option>`).join("")}</select></label>`;
 }
 function syncLeader(){
  const form=$("form"),leader=form.elements.namedItem("leader");
@@ -336,6 +336,25 @@ function performance(){
   ${teamTable(items)}`;
 }
 let layout="board";
+function reportingLines(people,members){
+ const groups=state.role==="Admin"?people.filter(p=>p.role==="VP"&&(!teamVP||teamVP===p.id)):[{id:state.team.self,name:member,department:state.department}];
+ const link=p=>{
+   const jobs=state.team.tasks.filter(t=>t.person===p.id&&t.status!=="Done").length;
+   const assigned=state.partners.filter(r=>r.delegate===p.id).length;
+   return `<button class="personLink" data-action="report" data-id="${esc(p.id)}"><span><strong>${esc(p.name)}</strong><small>${esc(p.role)}${p.disabled?" · Revoked":""}</small></span><span>${assigned} partners · ${jobs} open tasks →</span></button>`;
+ };
+ return '<section class="orgTree">'+groups.map(v=>{
+   const team=members.filter(p=>p.vp===v.id);
+   const leads=team.filter(p=>p.role==="Team leader");
+   const direct=team.filter(p=>p.role==="Member"&&!p.leader);
+   return `<details class="surface" open><summary>${esc(v.department)} · ${esc(v.name)}${v.disabled?" (paused)":""} <small>${leads.length} leaders · ${team.length-leads.length} members</small></summary>
+   ${leads.map(l=>'<div class="branch">'+link(l)+'<div class="reports">'+(team.filter(m=>m.leader===l.id).map(link).join("")||'<small>No members assigned yet</small>')+'</div></div>').join("")}
+   ${direct.length?'<h3>Reporting directly to VP</h3>'+direct.map(link).join(""):""}
+   ${team.length?"":'<p class="sub">Start by adding a team leader, then add their members.</p>'}</details>`;
+ }).join("")+'</section>';
+}
+
+
 function teamPage(){
  const {people,tasks,manager}=state.team;
  const admin=["Admin","LCP"].includes(state.role),self=state.role==="Member";
@@ -354,13 +373,14 @@ function teamPage(){
    ${t.updates.length?`<details><summary>${t.updates.length} ${t.updates.length===1?"update":"updates"} · ${esc(date(t.updates[0].at))}</summary>${t.updates.map(u=>`<p><small>${esc(u.by)} · ${esc(date(u.at))} · ${esc(u.status)}</small><br>${esc(u.note)}</p>`).join("")}</details>`:""}
   </article>`).join("");
   return `<section class="surface teamCard"><div class="split"><div class="identity"><b class="avatar shade1">${initials(m.name)}</b><div><strong>${esc(m.name)}</strong><small>${esc(m.role)} · ${esc(people.find(u=>u.id===m.leader)?.name||state.team.leader||vp)}</small></div></div>${self||state.role==="LCP"||state.team.self===m.id?"":btn("Assign task","task",m.id,"primary")}</div>
-   ${state.role==="VP"&&!m.disabled?btn("Assign target","assignTarget",m.id,"primary"):""}${metrics(m)}<div class="meter"><i style="width:${work.length?done/work.length*100:0}%"></i></div>
+   ${state.role==="VP"&&!m.disabled?btn("Assign target","assignTarget",m.id,"primary"):""}${m.role==="Member"&&!m.disabled&&(state.role==="Admin"||state.role==="VP"&&state.permissions?.team)?btn(m.leader?"Change team leader":"Assign team leader","setLeader",m.id):""}${metrics(m)}<div class="meter"><i style="width:${work.length?done/work.length*100:0}%"></i></div>
    <small>${done} of ${work.length} tasks complete · ${work.filter(late).length} overdue</small>
    ${cards||'<p class="sub">No tasks assigned yet.</p>'}</section>`;
  }).join("");
  return `${self||state.role==="LCP"?"":'<p class="guide">Select a person’s activity totals for the full history. Use Assign to member on a target or deal. VPs can also assign targets directly from a member’s card.</p>'}<section class="metricstrip teamStats">${[["Members",members.length],["Open tasks",jobs.length-closed],["Completed",closed],["Overdue",jobs.filter(late).length]].map(([k,n])=>`<div><span>${k}</span><b>${n}</b></div>`).join("")}</section>
  <div class="split teamTools"><h2>${self?"My assignments":admin?"Member progress":"My team"}</h2>${admin?`<select id="teamVP" aria-label="Filter by VP"><option value="">All VPs</option>${vps.map(v=>`<option value="${v.id}" ${teamVP===v.id?"selected":""}>${esc(v.name)}</option>`).join("")}</select>`:btn("Refresh","refresh")}</div>
- <div class="teams">${list||`<div class="surface"><h2>No members yet</h2><p>${admin?"Add a user and choose their VP to start assigning tasks.":"Zied can add members to your team from Users."}</p></div>`}</div>`;
+ ${state.role==="Admin"||state.role==="VP"&&state.permissions?.team?reportingLines(people,members):""}
+ <div class="teams">${list||`<div class="surface"><h2>No members yet</h2><p>${admin?"Add a user and choose their VP to start assigning tasks.":"Use Add leader or member to build your team."}</p></div>`}</div>`;
 }
 function userPage(){
  const people=state.team.people;
@@ -387,7 +407,7 @@ function teamDialog(action,id){
  const {people,tasks}=state.team;
  const person=people.find(x=>x.id===id);
  const task=tasks.find(x=>x.id===id);
- const vpPicker=`<label class="wide">Responsible VP<select name="vp" required><option value="">Select VP</option>${people.filter(x=>x.role==="VP"&&!x.disabled).map(x=>`<option value="${x.id}" ${x.id===(person?.vp||teamVP)?"selected":""}>${esc(x.name)}</option>`).join("")}</select></label>`;
+ const vpPicker=state.role==="VP"?`<input type="hidden" name="vp" value="${esc(state.team.self)}">`:`<label class="wide">Responsible VP<select name="vp" required><option value="">Select VP</option>${people.filter(x=>x.role==="VP"&&!x.disabled).map(x=>`<option value="${x.id}" ${x.id===(person?.vp||teamVP)?"selected":""}>${esc(x.name)}</option>`).join("")}</select></label>`;
  const form=content=>`<div class="fields">${content}</div>`;
  const save=async (kind,fields)=>{
    const result=await remote(kind,fields);
@@ -399,18 +419,22 @@ function teamDialog(action,id){
    if(["removeUser","transfer","createMember","editMember"].includes(kind))teamVP="";
    state={...state,team:result.team,partners:state.partners.map(r=>{
      const person=result.team.people.find(x=>x.id===r.delegate);
-     if(kind==="access"||!r.delegate||state.role!=="Admin")return r;
+     if(kind==="setLeader"||kind==="access"||!r.delegate||state.role!=="Admin")return r;
      const vp=result.team.people.find(x=>x.id===person?.vp);
      return person&&vp?.name===r.Owner&&!vp.disabled?{...r,delegateName:person.name}:{...r,delegate:"",delegateName:""};
    })};
    if(result.welcome)return ()=>{$("notice").textContent=result.welcome==="sent"?"Access granted. Welcome email sent.":"Access granted. Email not confirmed. Share https://bcx-connect-thyna.vercel.app/ directly."};
  };
+ if(action==="setLeader"){
+   const leaders=people.filter(p=>p.role==="Team leader"&&p.vp===person.vp&&!p.disabled);
+   return modal("Assign team leader",`<p>${esc(person.name)}</p><label>Reports to<select name="leader"><option value="">Directly to VP</option>${leaders.map(p=>`<option value="${esc(p.id)}" ${person.leader===p.id?"selected":""}>${esc(p.name)}</option>`).join("")}</select></label>${leaders.length?"":"<p>Add a team leader in this department first.</p>"}`,v=>save("setLeader",{person:id,leader:v.leader}),"Save assignment");
+ }
  if(action==="newOfficer"){
    const available=["iGT","iGV","BD&EwA","LCP"].filter(d=>!people.some(p=>p.department===d||d==="LCP"&&p.role==="LCP"));
    if(!person&&!available.length)return modal("Leadership","Each department already has an officer. Edit access from Users.");
    const toggle=(key,title,hint)=>`<label class="aclTick"><input type="checkbox" name="${key}" ${person?.[key]?"checked":""}><span><b>${title}</b><small>${hint}</small></span></label>`;
    const fields=person?'<h3>'+esc(person.name)+' · '+esc(person.department)+'</h3>':form(field("name","","text","Full name",true)+field("email","","email","AIESEC email",true)+field("department","",["",...available],"Department or LCP",true));
-   return modal(person?"Edit VP permissions":"Add a department VP or LCP",fields+'<section id="vpRights"><p class="guide">Partner VPs can view their department’s partners, manage their own outreach and schedule follow-ups.</p><h3>Additional access</h3>'+toggle("teamAccess","Team management","Assign partners and manage member tasks")+toggle("activity","Activity history","Review call notes and email history")+toggle("performance","Performance","See department goals and results")+'</section><p id="lcpRights" hidden>LCP has committee-wide oversight and goal editing. Only Zied manages access.</p>',v=>save(action,{...v,person:person?.id,teamAccess:!!v.teamAccess,performance:!!v.performance,activity:!!v.activity}),person?"Save permissions":"Create and send welcome");
+   return modal(person?"Edit VP permissions":"Add a department VP or LCP",fields+'<section id="vpRights"><p class="guide">Partner VPs can view their department’s partners, manage their own outreach and schedule follow-ups.</p><h3>Additional access</h3>'+toggle("teamAccess","Team management","Add team leaders and members, assign partners and manage tasks")+toggle("activity","Activity history","Review call notes and email history")+toggle("performance","Performance","See department goals and results")+'</section><p id="lcpRights" hidden>LCP has committee-wide oversight and goal editing. Only Zied manages access.</p>',v=>save(action,{...v,person:person?.id,teamAccess:!!v.teamAccess,performance:!!v.performance,activity:!!v.activity}),person?"Save permissions":"Create and send welcome");
  }
 
  if(action==="access")return modal((person.disabled?"Restore":"Revoke")+" access",`<p>${esc(person.name)} · ${esc(person.email)}</p><p>${person.disabled?"This account will receive a welcome email and can sign in again with Google.":"Access ends on the next request. All saved work stays in place."}${!person.disabled&&person.role==="VP"?" This also pauses their team's workspace until you restore access or transfer the team.":""}</p>`,()=>save("access",{person:id,disabled:!person.disabled}),person.disabled?"Restore access":"Revoke access");
@@ -420,7 +444,7 @@ function teamDialog(action,id){
    const tick=(key,title,on)=>`<label class="aclTick"><input type="checkbox" name="${key}" ${on?"checked":""}>${title}</label>`;
    return modal(person?"Edit VP dashboard":"Grant VP access",form(identity())+'<h3>Department overview</h3><div class="buttons">'+units.map((d,i)=>tick("unit"+i,d,person?.departments.includes(d))).join("")+'</div><h3>Optional views</h3>'+tick("details","Partner names and contact details",person?.details)+tick("activity","Activity dates, actors and outcomes",person?.activity)+'<p class="sub">Read only. This VP cannot edit partners, contact them or manage users.</p>',v=>save("viewer",{person:person?.id,name:v.name,email:v.email,departments:units.filter((d,i)=>v["unit"+i]),details:!!v.details,activity:!!v.activity}),"Save access");
  }
- if(["createMember","editMember"].includes(action))return modal(person?"Edit team access":"Grant team access",form(identity()+vpPicker+roleControls(person))+'<p class="sub">Use the primary @aiesec.net address. Members see assigned partners and tasks. Team leaders also see their direct team.</p>',v=>save(action,{...v,person:person?.id}),"Save access");
+ if(["createMember","editMember"].includes(action))return modal(person?"Edit team access":"Grant team access",form(identity()+vpPicker+roleControls(person))+'<p class="sub">Choose Team leader or Member and enter their primary @aiesec.net address. Members see assigned partners and tasks. Team leaders also see their direct team. A welcome email is sent automatically.</p>',v=>save(action,{...v,person:person?.id}),"Save access");
 
  if(action==="manage")return modal("Manage task",form(field("title",task.title,"text","Task",true)+field("due",task.due,"date","Deadline",true)+field("status",task.status,["To do","In progress","Done"],"Status")+field("note","","area","Management note or reason for change",true))+"<p>Changes are recorded under your admin name.</p>",v=>save("manageTask",{...v,person:task.person,task:id,revision:task.updates.length}),"Save changes");
  if(action==="transfer")return modal("Change VP · "+person.name,form(vpPicker)+"<p>Current tasks and notes move with this member.</p>",v=>save(action,{person:id,...v}));
@@ -657,7 +681,7 @@ function render(){
  if(view===7){$("content").innerHTML=(["Admin","LCP"].includes(state.role)?overview():welcomePage());document.querySelector(".dayHero")?.insertAdjacentHTML("afterend",shortcuts());return;}
  if(view>=5){
    const title=view===6?"Users":state.role==="Member"?"My tasks":state.role==="Team leader"?"My team":"Members";
-   $("content").innerHTML=`<div class="head"><div><p class="kicker">${view===6?"Administration":"Team workspace"}</p><h1>${title}</h1></div>${state.role==="Admin"?'<div class="buttons">'+(view===6?btn("Add VP or LCP","newOfficer")+btn("Add read-only VP","viewer"):"")+btn("Add team member","createMember","","primary")+"</div>":""}</div>${view===6?userPage():teamPage()}`;
+   $("content").innerHTML=`<div class="head"><div><p class="kicker">${view===6?"Administration":"Team workspace"}</p><h1>${title}</h1></div>${state.role==="Admin"?'<div class="buttons">'+(view===6?btn("Add VP or LCP","newOfficer")+btn("Add read-only VP","viewer"):"")+btn("Add team member","createMember","","primary")+"</div>":state.role==="VP"&&state.permissions?.team?btn("Add leader or member","createMember","","primary"):""}</div>${view===6?userPage():teamPage()}`;
    return;
  }
  const label=[fieldTeam()?"Assigned to you · "+(state.team.leader||state.team.manager||"Team"): "Partners awaiting their first contact","Track every deal from contact to signature","Scheduled outreach by date","Conversations and outreach by the team","Conversions, department goals and VP activity"][view];
@@ -931,7 +955,7 @@ document.addEventListener("click",async e=>{
     break;
    }
    teamDialog(action,id);syncLeader();break;
- case "newOfficer":case "viewer":case "access":case "editMember":case "createMember":case "transfer":case "removeUser":case "restoreUser":case "task":case "progress":teamDialog(action,id);syncLeader();break;
+ case "setLeader":case "newOfficer":case "viewer":case "access":case "editMember":case "createMember":case "transfer":case "removeUser":case "restoreUser":case "task":case "progress":teamDialog(action,id);syncLeader();break;
  case "close":$("dialog").close();break;
  case "pick":{focused=id;const pane=document.querySelector(".spotList"),pos=pane?.scrollTop;render();if(pos)document.querySelector(".spotList").scrollTop=pos;break;}
  case "mode":mode=id;render();break;
