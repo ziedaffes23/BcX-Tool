@@ -1,0 +1,13 @@
+const fs=require("fs"),assert=require("assert/strict"),vm=require("vm");
+const s=fs.readFileSync("scripts/google-workbook.gs","utf8");
+const ctx={SpreadsheetApp:{DataValidationCriteria:{VALUE_IN_LIST:"LIST"}}};
+vm.runInNewContext(s.slice(s.indexOf("function allowMirrorValue_"),s.indexOf("function syncPartner_")),ctx);
+let choices=["Old VP"],writes=0;
+const rule={getCriteriaType:()=>"LIST",getCriteriaValues:()=>[choices],copy:()=>({requireValueInList:(v,show)=>({build:()=>{assert(show);return v}})})};
+const cell={getDataValidation:()=>rule,setDataValidation:v=>{choices=v;writes++}};
+for(const v of ["","Old VP","New VP","New VP"])ctx.allowMirrorValue_(cell,v);
+assert.deepEqual(choices,["Old VP","New VP"]);assert.equal(writes,1);
+ctx.allowMirrorValue_({getDataValidation:()=>null},"VP");
+assert(s.includes("allowMirrorValue_(targets.getRange(at,2),owner)"));
+assert(s.includes("[1,8,13,19]"));
+console.log("PASS existing, new, blank and repeated owners, target and funnel coverage");

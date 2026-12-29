@@ -191,6 +191,16 @@ function safeText_(text){
   const s=String(text||"");
   return /^[=+\-@]/.test(s)?"'"+s:s;
 }
+// Extend only this mirrored row, after CRM authorization and owner checks.
+function allowMirrorValue_(cell,value){
+  if(!value)return;
+  const rule=cell.getDataValidation();
+  if(!rule||rule.getCriteriaType()!==SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST)return;
+  const choices=rule.getCriteriaValues()[0];
+  if(!choices.includes(value)){
+    cell.setDataValidation(rule.copy().requireValueInList(choices.concat([value]),true).build());
+  }
+}
 function syncPartner_(id){
   const p=readTable_("partners").rows.find(r=>r.ID===id);
   if(!p)throw Error("Partner unavailable for synchronization.");
@@ -205,6 +215,7 @@ function syncPartner_(id){
   const number=targets.getRange(at,1);
   if(number.isBlank())number.setValue(at-3);
 
+  allowMirrorValue_(targets.getRange(at,2),owner);
   targets.getRange(at,2,1,9).setValues([[owner,safeText_(p.Name),safeText_(p.Email),"",safeText_(p.City),field,safeText_(p["Pain Points"]),!!first,first?new Date(first["Recorded at"]):""]]);
   writePhone_(targets.getRange(at,5),p.Phone);
   if(!first)return;
@@ -232,16 +243,7 @@ function syncPartner_(id){
   if(outputCell.getDataValidation()?.getCriteriaType()===SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST){
     outputCell.clearDataValidations();
   }
-  // Keep the original template options and add newly reached stages on this row.
-  for(const col of [8,13,19]){
-    const val=values[col-1];
-    if(!val)continue;
-    const cell=funnel.getRange(row,col),rule=cell.getDataValidation();
-    if(rule&&rule.getCriteriaType()===SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST){
-      const choices=rule.getCriteriaValues()[0];
-      if(!choices.includes(val))cell.setDataValidation(rule.copy().requireValueInList(choices.concat([val]),true).build());
-    }
-  }
+  for(const col of [1,8,13,19])allowMirrorValue_(funnel.getRange(row,col),values[col-1]);
   funnel.getRange(row,1,1,20).setValues([values]);
   for(const col of [6,11,17])funnel.getRange(row,col).setNumberFormat("dd/MM/yyyy");
   funnel.getRange(row,18).setNote(touches[1]?.["Proof / documents"]||"");
