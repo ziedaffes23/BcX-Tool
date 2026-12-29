@@ -6,11 +6,24 @@ let teamVP="";
 let overdueOnly=false;
 let view=0,page=0,query="",owner="",dept="",stage="",submitAction;
 const valid=e=>["Recorded","Sent"].includes(e.Delivery);
-const events=r=>state.activities.filter(e=>e["Partner ID"]===r.ID).reverse();
+let indexedActivities,activityIndex,lastRead6=0;
+function events(r){
+ if(indexedActivities!==state.activities){
+   indexedActivities=state.activities;
+   activityIndex=new Map();
+   for(let i=indexedActivities.length-1;i>=0;i--){
+     const e=indexedActivities[i],id=e["Partner ID"];
+     if(!activityIndex.has(id))activityIndex.set(id,[]);
+     activityIndex.get(id).push(e);
+   }
+ }
+ return activityIndex.get(r.ID)||[];
+}
 const funnel=r=>Boolean((r["Funnel Stage"]&&r["Funnel Stage"]!=="LEAD")||events(r).some(valid));
 const won=r=>r["Funnel Stage"]==="CONTRACT_SIGNED";
 const due=r=>!blocked(r)&&r["Next follow-up"]&&!won(r)&&r["Funnel Stage"]!=="LOST";
-const today=()=>new Date().toLocaleDateString("sv-SE",{timeZone:"Africa/Tunis"});
+const dayFormat6=new Intl.DateTimeFormat("sv-SE",{timeZone:"Africa/Tunis"});
+const today=()=>dayFormat6.format(Date.now());
 const date=d=>!d?"Date unavailable":d.length===10?d:new Date(d).toLocaleString("en-GB",{timeZone:"Africa/Tunis",dateStyle:"medium",timeStyle:"short"});
 const rate=(n,d)=>d?(100*n/d).toFixed(1)+"%":"—";
 const paths={
@@ -573,7 +586,7 @@ function welcomeBanner(message,action){
  const {unit,first}=welcomeIdentity();
  const logo=unit==="IM"?'<img src="im.png" alt="IM">':unit==="LC Thyna"?'<img src="lc-thyna.png" alt="">':badgeArt(unit);
  const day=new Date().toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",timeZone:"Africa/Tunis"});
- return `<section class="dayHero"><div class="dayIntro"><div class="dayRole">${logo}<div><b>${esc(profileTitle())}</b><small>LC THYNA · 27.28</small></div></div><p>${esc(day)}</p><h1>Welcome, ${esc(first)}<span>.</span></h1><div class="dayMessage">${esc(message)}</div><div class="buttons">${action}${state.role==="Admin"?btn("Manage goals","goals"):state.role==="Viewer"?btn("Refresh","refresh"):btn("My calendar","calendar")}</div></div><div class="dayArt">${mascot()}</div></section>`;
+ return `<section class="dayHero"><div class="dayIntro"><div class="dayRole">${logo}<div><b>${esc(profileTitle())}</b><small>LC THYNA · ${esc(state.term6||"27.28")}</small></div></div><p>${esc(day)}</p><h1>Welcome, ${esc(first)}<span>.</span></h1><div class="dayMessage">${esc(message)}</div><div class="buttons">${action}${state.role==="Admin"?btn("Manage goals","goals"):state.role==="Viewer"?btn("Refresh","refresh"):btn("My calendar","calendar")}</div></div><div class="dayArt">${mascot()}</div></section>`;
 }
 
 function profile(r){
@@ -604,11 +617,12 @@ function duplicate4(rows,r,old){
 let trendType="All";
 function closed(r){return won(r)||r["Funnel Stage"]==="LOST"}
 function activeRecords(){return state.partners.filter(r=>r.ID&&(state.role!=="VP"||r.Owner===member))}
-function tunisTime(){return new Date().toLocaleTimeString("en-GB",{timeZone:"Africa/Tunis",hour:"2-digit",minute:"2-digit"})}
+const clockFormat6=new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Tunis",hour:"2-digit",minute:"2-digit"});
+function tunisTime(){return clockFormat6.format(Date.now())}
 function callbackAt(r){return due(r)?r["Next follow-up"]+" "+(profile(r).time||""):""}
 function queueRows(mode){
  const rows=activeRecords(),work=rows.filter(r=>!closed(r)&&!blocked(r));
- const list=({"All partners":rows,"Open deals":rows.filter(r=>funnel(r)&&!closed(r)),"Signed":rows.filter(won),"To contact":work.filter(r=>!funnel(r)),"Missing details":work.filter(r=>!r.Phone||!r.Email||r.Email==="x@x.x"),"No next step":work.filter(r=>funnel(r)&&!due(r)),"Unassigned":work.filter(r=>!r.Owner||!r.delegate&&state.role==="VP"),"Overdue":work.filter(isOverdue),"Today":work.filter(r=>due(r)&&r["Next follow-up"]===today()),"Paused":rows.filter(blocked)})[mode];
+ const list=({"All partners":()=>rows.slice(),"Open deals":()=>rows.filter(r=>funnel(r)&&!closed(r)),"Signed":()=>rows.filter(won),"To contact":()=>work.filter(r=>!funnel(r)),"Missing details":()=>work.filter(r=>!r.Phone||!r.Email||r.Email==="x@x.x"),"No next step":()=>work.filter(r=>funnel(r)&&!due(r)),"Unassigned":()=>work.filter(r=>!r.Owner||!r.delegate&&state.role==="VP"),"Overdue":()=>work.filter(isOverdue),"Today":()=>work.filter(r=>due(r)&&r["Next follow-up"]===today()),"Paused":()=>rows.filter(blocked)})[mode]?.();
  return (list||work.filter(r=>(!due(r)||r["Next follow-up"]<=today())&&(ownWork(r)||["Admin","LCP","Team leader"].includes(state.role)))).sort((a,b)=>(callbackAt(a)||"z").localeCompare(callbackAt(b)||"z")||["HIGH","MEDIUM","LOW"].indexOf(a.Priority)-["HIGH","MEDIUM","LOW"].indexOf(b.Priority));
 }
 function queueList(rows){
@@ -636,7 +650,7 @@ function home4(){
  const chart=state.permissions?.activity===false?"":chart4();
  const upcoming=state.activities.filter(e=>valid(e)&&e.meeting?.end>Date.now()).sort((a,b)=>a.meeting.start-b.meeting.start).slice(0,4);
  const recent=state.activities.filter(valid).slice().sort((a,b)=>Date.parse(b["Recorded at"])-Date.parse(a["Recorded at"])).slice(0,5);
- return `<div class="home4">${welcomeBanner(`${late} overdue · ${now} due today`,boss?(late?btn("Review overdue","queue4","Overdue"):btn("View pipeline","view",1)):btn("Start outreach","queue4","Priority"))}<div class="stats4">${stats}</div>
+ return `<div class="home4">${welcomeBanner(`${late} overdue · ${now} due today`,boss?(late?btn("Review overdue","queue4","Overdue"):btn("View pipeline","view",1)):callable6().length?btn(fr6()?"Appeler":"Start calling","session6"):btn("Start outreach","queue4","Priority"))}<div class="stats4">${stats}</div>${desk6(rows,boss)}
  <div class="grid4">${boss?chart+focus:focus+chart}</div>
  ${boss&&upcoming.length?'<section class="panel4"><h2>Upcoming meetings</h2>'+upcoming.map(e=>'<div class="entry4">'+esc(e.Partner)+' · '+esc(e.Actor)+'<small>'+esc(localMeetingTime(e.meeting))+'</small></div>').join("")+'</section>':""}
  <div class="grid4"><section class="panel4"><div class="line4"><h2>${boss?"Departments":state.role==="Member"||state.permissions?.team===false?"My tasks":"Team workload"}</h2>${canReport?btn("Weekly report","report4"):state.permissions?.team!==false?btn("See all","view",5):""}</div>${team4()}</section>
@@ -652,7 +666,7 @@ function person4(c={}){
 }
 function merge4(record,v){
  if(v.Notes?.includes("[BCX4]"))throw Error("Remove the reserved [BCX4] marker from notes.");const contacts=[...document.querySelectorAll("#more4 fieldset")].map(group=>Object.fromEntries([...group.querySelectorAll("input")].map(el=>[el.name.slice(10),el.value.trim()]))).filter(c=>Object.values(c).some(Boolean));
- for(const key of Object.keys(v))if(key.startsWith('secondary4'))delete v[key];const meta={contacts,notes:v.Notes||""};
+ for(const key of Object.keys(v))if(key.startsWith('secondary4'))delete v[key];const meta={...profile(record),contacts,notes:v.Notes||""};
  for(const k of ["who","job","site","social","heat","interest","time"]){meta[k]=v[k];delete v[k]}
  if(meta.time&&!v["Next follow-up"])throw Error("Choose a callback date.");
  v.Notes=pack4(meta);
@@ -681,10 +695,16 @@ function compose4(r){
  f.output.oninput=f.subject.oninput=save;
  const topic=r.Department==="iGT"?["recrutement international","international recruitment"]:r.Department==="iGV"?["projets de volontariat","volunteering projects"]:["partenariats et événements","partnerships and events"];
  const greet=r.contact4||profile(r).who||"";
- f.output.closest("label").insertAdjacentHTML("beforebegin",field("template4","",["","Introduction · FR","Introduction · EN","Follow-up · FR","Follow-up · EN"],"Replace message with template")+`<label>Department PDF<select name="doc4"><option value="">None / upload below</option>${(state.library||[]).map(d=>`<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("")}</select></label><small>Draft saved in this tab. Attachments must be reselected.</small>`);
+ f.output.closest("label").insertAdjacentHTML("beforebegin",field("template4","",["","Introduction · FR","Introduction · EN","Follow-up · FR","Follow-up · EN","Introduction · AR","Follow-up · AR"],"Replace message with template")+`<label>Department PDF<select name="doc4"><option value="">None / upload below</option>${(state.library||[]).map(d=>`<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("")}</select></label><small>Draft saved in this tab. Attachments must be reselected.</small>`);
  f.template4.onchange=()=>{
  const n=f.template4.selectedIndex;if(!n)return;
- const follow=n>2,en=n%2===0;
+ if(n>=5){
+   f.subject.value="فرصة شراكة مع آيزك طينة — "+r.Name;
+   f.output.value="مرحبًا "+greet+"،\n\n"+(n===5?"نودّ استكشاف فرص التعاون مع ":"أتابع تواصلنا السابق حول الشراكة مع ")+r.Name+". هل يناسبكم لقاء لمدة 15 دقيقة هذا الأسبوع لمناقشة احتياجاتكم؟\n\nمع التحية،\n"+member+"\nآيزك طينة";
+   f.output.dir="rtl";save();return;
+  }
+  f.output.dir="auto";
+  const follow=n>2,en=n%2===0;
  f.subject.value="AIESEC × "+r.Name+" | "+topic[en?1:0];
  f.output.value=(en?`Hello ${greet},\n\n${follow?"I’m following up on our conversation":"I’m reaching out"} about ${topic[1]} at ${r.Name}. Would you have 15 minutes this week to explore a collaboration with AIESEC in Thyna?\n\nBest regards,`:`Bonjour ${greet},\n\n${follow?"Je reviens vers vous":"Je vous contacte"} au sujet de vos besoins en matière de ${topic[0]} chez ${r.Name}. Seriez-vous disponible cette semaine pour un échange de 15 minutes avec AIESEC à Thyna ?\n\nBien cordialement,`)+"\n"+member;save();
  };
@@ -859,7 +879,7 @@ function detail(r){
  ${actions?`<div class="partnerActions">${actions}${ownWork(r)&&!blocked(r)?btn("Schedule meeting","schedule",r.ID)+btn("Log meeting","Meeting",r.ID)+btn("Follow-up","Follow-up",r.ID):""}</div>`:""}
  <div class="partnerColumns"><section class="partnerSummary">
  <h3>Contact details</h3><dl>${info("Cold call","Phone",r.Phone)}${info("Email","Email",email)}${info("Follow-ups","Next follow-up",r["Next follow-up"]?(isOverdue(r)?"Overdue · ":"")+r["Next follow-up"]:"Not scheduled")}</dl>
- ${kit4(r)}<h3>Ownership</h3><dl>${info("Users","Responsible VP",r.Owner||"Unassigned")}${info("Members","Assigned teammate",r.delegateName||"Unassigned")}</dl>
+ ${kit4(r)}${life6(r)}<h3>Ownership</h3><dl>${info("Users","Responsible VP",r.Owner||"Unassigned")}${info("Members","Assigned teammate",r.delegateName||"Unassigned")}</dl>
  ${manage?`<div class="buttons">${manage}</div>`:""}${extra}</section>
  <section class="partnerLog"><h3>Activity history <span>${log.length}</span></h3>${log.length?timeline(log):`<div class="noTouches">${icon("Activity log")}<strong>No outreach yet</strong><small>Calls, emails and meetings will appear here.</small></div>`}</section></div></div>`);
  const title=$("form").querySelector(".modalhead h2");
@@ -933,7 +953,7 @@ function connectMailbox(r){
    location.assign("https://accounts.google.com/o/oauth2/v2/auth?"+query);
  },"Connect Gmail");
 }
-function outreach(r,type,schedule=false){
+function outreach(r,type,schedule=false,session=null){
  if(blocked(r))throw Error("Partner marked do not contact.");
  let draftKey;
  if(!r.Owner)return edit(r,true,type);
@@ -945,7 +965,13 @@ function outreach(r,type,schedule=false){
  if(email&&live&&(!gmail||gmail.email!==state.senderEmail||gmail.until<Date.now()))return connectMailbox(r);
  const form=email?`<p>To ${esc(r.Email)}</p>${live?'<p class="guide">From '+esc(state.senderEmail)+' · Replies go directly to you.</p>':""}${live?"":'<p class="msg">Preview only. Sign in to send and save the email to the team log.</p>'}<div class="fields">${field("subject","AIESEC à Thyna × "+r.Name+" | Proposition de partenariat","text","Subject",true)}${field("nextDate","","date","Next follow-up")}${field("output",message,"area","Message",true)}${pdfInput()}<label class="wide proposalFlag"><input type="checkbox" name="proposal" value="yes"> This email sends a proposal · Move to Proposal after sending</label></div>`:`<p class="sub">${phone?'<a href="tel:'+phone+'">Dial '+esc(r.Phone)+'</a>':"Phone unavailable"}</p><div class="fields">${type==="Meeting"?field("meetingType","",["","Virtual Meeting","Physical Meeting"],"Meeting format",true):""}${field("outcome",schedule?"Meeting booked":"",["","Connected","Interested","No answer","Call back","Meeting booked","Proposal requested","Proposal sent","Negotiation started","Declined","Wrong number","Completed"],"Outcome",true)}${field("nextDate","","date","Next follow-up")}${field("output","","area","Output / conversation notes",true)}${field("proof","","url","Document or proof link")}${planningFields()}</div>`;
  modal(schedule?"Schedule meeting":type,info+form+field("time","","time","Callback time · Tunis"),email&&!live?null:async values=>{
+  if(values.minutes6==="No show"&&values.outcome==="Completed")throw Error("Select a follow-up outcome for a missed meeting.");
+  if(values.minutes6||values.steps6){
+   values.output+="\nAttendance: "+values.minutes6+"\nNext steps: "+values.steps6;
+   delete values.minutes6;delete values.steps6;
+  }
   if(schedule&&!values.output.trim())values.output=values.meetingType;
+  if(session&&values.outcome==="Call back"&&(!values.nextDate||!values.time))throw Error("Set a callback date and time.");
   if(!values.output.trim())throw Error("Add the message or outcome notes.");
   const planned=!email&&values.outcome==="Meeting booked";
   if(planned){
@@ -956,14 +982,20 @@ function outreach(r,type,schedule=false){
   if(values.doc4&&$("partnerPdf").files.length)throw Error("Select one PDF source.");
   if(r.contact4&&!email)values.output=r.contact4+" · "+values.output;
   const attachment=email?(values.doc4?{library:values.doc4}:await uploadPdf($("partnerPdf").files[0])):undefined;
-  const saved=await contact({...values,gmailToken:email?gmail?.token:undefined,attachment,type:values.meetingType||type,id,partnerId:r.ID,owner:r.Owner,to:(r.Email||"").trim()}).catch(err=>{if(email&&/connect Gmail/i.test(err.message))gmail=null;throw err});if(draftKey)sessionStorage.removeItem(draftKey);switchView(1);
+  const saved=await contact({...values,gmailToken:email?gmail?.token:undefined,attachment,type:values.meetingType||type,id,partnerId:r.ID,owner:r.Owner,to:(r.Email||"").trim()}).catch(err=>{if(email&&/connect Gmail/i.test(err.message))gmail=null;throw err});if(draftKey)sessionStorage.removeItem(draftKey);if(session){
+   session.done++;
+   if(!saved?.stageWarning&&!saved?.meeting)return ()=>nextCall6(session);
+  }
+  switchView(1);
   if(saved?.stageWarning||saved?.meeting)return ()=>{
    if(saved.meeting)calendarPanel(saved.eventId);
    if(saved.stageWarning)$("notice").textContent="Outreach saved. Stage update unconfirmed. Refresh and check the stage before changing it manually.";
   };
  },email?"Send email":"Log "+type.toLowerCase());
  if(email){setupPdf();draftKey=compose4(r)}
- if(compact()&&!schedule&&["Cold call","Follow-up"].includes(type))callShortcuts();
+ if(session)callPanel6(session,r,phone);
+ if(type==="Meeting"&&!schedule)$("form").elements.output.closest("label").insertAdjacentHTML("afterend",field("minutes6","",["","Attended","Rescheduled","No show"],"Attendance")+field("steps6","","text","Next action and owner"));
+ if((compact()||session)&&!schedule&&["Cold call","Follow-up"].includes(type))callShortcuts();
  if(schedule){
   const f=$("form").elements;
   f.outcome.closest("label").hidden=true;
@@ -974,7 +1006,7 @@ function outreach(r,type,schedule=false){
   $("form").querySelector(".sub")?.remove();
  }
  if(!email){
-  $("form").querySelector('[type="submit"]').dataset.normal="Log "+type.toLowerCase();
+  if(!session)$("form").querySelector('[type="submit"]').dataset.normal="Log "+type.toLowerCase();
   updatePlanning();
  }
 }
@@ -1083,7 +1115,7 @@ async function openWorkspace(){
    status.textContent=callback?"Signed in. Loading your dashboard…":"Opening your workspace…";
    const slow=setTimeout(()=>{status.textContent="Still loading your dashboard. You can stay on this page."},6500);
    try{next??=await remote("read",callback?{prime:true}:{bootstrap:true},AbortSignal.timeout(30000));}finally{clearTimeout(slow)}
-   member=next.member;state=next;live=true;
+   member=next.member;state=next;live=true;lastRead6=next.refreshPending?0:Date.now();
    status.textContent="";
    switchView(7);openReminder();
    if(mail){
@@ -1209,6 +1241,9 @@ document.addEventListener("click",async e=>{
  $("notice").textContent="";
  try{
  switch(action){
+ case "session6":start6();break;
+ case "desk6":tools6(id);break;
+ case "life6":contract6(r);break;
  case "pickOutcome":{
   const f=$("form").elements;
    f.outcome.value=id;updatePlanning();
@@ -1292,7 +1327,7 @@ document.addEventListener("click",async e=>{
  case "assign":edit(r,true);break;
  case "refresh":{
    b.disabled=true;b.textContent="Updating…";
-   try{await refresh();render();$("notice").textContent="Up to date."}
+   try{await refresh();lastRead6=Date.now();if($("dialog").open)$("dialog").close();render();$("notice").textContent="Up to date."}
    finally{b.disabled=false;b.textContent="Refresh"}
    break;
  }
@@ -1367,6 +1402,7 @@ async function checkForTeamChanges(){
   try{
     const snapshot=await remote("read",{prime:!!before.refreshPending},AbortSignal.timeout(30000));
     if(!live||state!==before||$("dialog").open||document.activeElement?.matches("input,textarea,select"))return;
+    lastRead6=Date.now();
     if(JSON.stringify(snapshot)!==JSON.stringify(before)){
       state=snapshot;
       render();openReminder();
@@ -1379,4 +1415,173 @@ async function checkForTeamChanges(){
 if(!window.BCX_LOCAL){
   setInterval(checkForTeamChanges,60000);
   document.addEventListener("visibilitychange",checkForTeamChanges);
+}
+
+// Work through a fixed list. Dialing never writes an activity.
+function fr6(){return localStorage.getItem("bcx.guide")==="fr"}
+function dial6(r){return String(r.Phone||"").replace(/[^0-9+]/g,"")}
+function callable6(){
+ return queueRows("Priority").filter(r=>ownWork(r)&&r.Owner&&(state.role!=="VP"||!r.delegate)&&/^\+?\d{8,15}$/.test(dial6(r))&&!(callbackAt(r)>today()+" "+tunisTime()));
+}
+function start6(){
+ if(state.refreshPending)return modal("Updating your list","Wait for the latest assignments before calling.");
+ const ids=callable6().map(r=>r.ID);
+ nextCall6({ids,total:ids.length,done:0,skip:0});
+}
+function nextCall6(s){
+ while(s.ids.length){
+  const id=s.ids.shift(),r=state.partners.find(x=>x.ID===id);
+  if(r&&ownWork(r)&&!blocked(r)&&!closed(r))return outreach(r,"Cold call",false,s);
+  s.skip++;
+ }
+ modal("Session complete",'<div class="pulse6"><strong>'+s.done+' logged · '+s.skip+' skipped</strong><p>Skipped partners stay in your queue.</p></div>'+btn("Close","close"));
+}
+function callPanel6(s,r,phone){
+ const form=$("form"),prev=events(r).find(valid),f=form.elements;
+ const panel=document.createElement("section");
+ panel.className="pulse6";
+ panel.innerHTML='<div class="line4"><b>Call '+(s.total-s.ids.length)+' / '+s.total+'</b><button type="button" id="skip6">Skip →</button></div><progress max="'+s.total+'" value="'+(s.total-s.ids.length-1)+'"></progress><h3>'+esc(r.Name)+'</h3><p>'+esc([profile(r).who,r.Department,prev?prev.Outcome:"First attempt"].filter(Boolean).join(" · "))+'</p><a class="dial6" href="tel:'+phone+'">'+(fr6()?"Appeler":"Call")+' '+esc(r.Phone)+'</a><details><summary>'+(fr6()?"Guide d’appel":"Call guide")+'</summary><p>'+esc(fr6()?"Bonjour, ici "+member+" d’AIESEC à Thyna. Qui gère vos partenariats ? Pourrions-nous échanger quinze minutes cette semaine ?":"Hi, this is "+member+" from AIESEC in Thyna. Who handles partnerships? Could we schedule 15 minutes this week to discuss your priorities?")+'</p><p>'+esc(prev?.Output?.slice(0,360))+'</p></details>'+btn("Do not contact","stop4",r.ID);
+ form.querySelector(".modalhead").after(panel);
+ panel.nextElementSibling.hidden=true;
+ form.querySelector(".sub")?.remove();
+ $("skip6").onclick=()=>{if(!f.output.value||confirm("Discard this note and skip?")){sessionStorage.removeItem(key);nextCall6(s)}};
+ form.querySelector('[type="submit"]').dataset.normal=s.ids.length?"Save & next":"Finish session";
+ const key="draft4:call:"+state.team.self+":"+r.ID;
+ const stored=sessionStorage.getItem(key);
+ if(stored)f.output.value=stored;
+ f.output.oninput=()=>sessionStorage.setItem(key,f.output.value);
+ const submit=submitAction;
+ submitAction=async v=>{const resume=await submit(v);sessionStorage.removeItem(key);return resume};
+}
+function offset6(days,day=today()){
+ return new Date(Date.parse(day+"T12:00:00Z")+days*86400000).toISOString().slice(0,10);
+}
+function contractOf6(r){return profile(r).delivery6||{}}
+function needs6(r){
+ const c=contractOf6(r);
+ return won(r)&&c.status!=="Ended"&&(!c.end||c.end<=offset6(rules6().renewal)||c.status!=="Delivered"&&c.deadline&&c.deadline<=today());
+}
+function life6(r){
+ const m=profile(r),c=contractOf6(r);
+ const phone=dial6(r);
+ const wa=ownWork(r)&&!blocked(r)&&!closed(r)&&/^(\+\d{9,15}|\d{8})$/.test(phone)?'<a class="wa6" rel="noopener noreferrer" target="_blank" href="https://wa.me/'+(phone.length===8?"216"+phone:phone.slice(1))+'?text='+encodeURIComponent("Bonjour, ici "+member+" d’AIESEC à Thyna. Êtes-vous disponible pour échanger sur un partenariat ?")+'">Open WhatsApp ↗</a>':"";
+ if(!won(r))return wa;
+ const link=/^https:\/\//i.test(c.url||"")?'<a class="wa6" target="_blank" rel="noreferrer" href="'+esc(c.url)+'">Agreement ↗</a>':"";
+ return '<div class="pulse6"><b>'+esc(c.status||"Set up delivery")+'</b><p>'+esc([c.offer,c.lead,c.deadline&&"Due "+c.deadline,c.end&&"Expires "+c.end,c.tasks,c.feedback].filter(Boolean).join(" · "))+'</p>'+link+(state.role==="Admin"||state.role==="VP"&&ownWork(r)?btn("Manage delivery","life6",r.ID):"")+'</div>';
+}
+function contract6(r){
+ if(!r||!won(r)||!(state.role==="Admin"||state.role==="VP"&&ownWork(r)))return;
+ const c=contractOf6(r);
+ const fields=[["lead","Delivery lead","text"],["offer","Package / contribution","text"],["start","Start","date"],["end","Expiry","date"],["deadline","Next deliverable due","date"],["status","Delivery",["Planned","In progress","Delivered","Renewal discussion","Renewed","Ended"]],["url","Team-visible agreement link","url"],["tasks","Commitments and next steps","area"],["feedback","Partner feedback","area"]];
+ modal(r.Name+" · Delivery",'<div class="fields">'+fields.map(([k,label,type])=>field(k,c[k]||"",type,label,["lead","start","end","offer"].includes(k))).join("")+'</div>',async values=>{
+  if(values.end<values.start)throw Error("Expiry must follow the start date.");
+  if(values.url&&!/^https:\/\//i.test(values.url))throw Error("Use a secure HTTPS link.");
+  await saveRecord("partners",r,{...r,Notes:pack4({...profile(r),delivery6:values})});
+  return ()=>detail(state.partners.find(x=>x.ID===r.ID));
+ },"Save delivery");
+}
+function risk6(rows){
+ const cutoff=Date.now()-rules6().proposal*86400000;
+ const groups=[["Proposals waiting "+rules6().proposal+"+ days",r=>r["Funnel Stage"]==="PROPOSAL"&&Date.parse(events(r).find(valid)?.["Recorded at"])<cutoff],["Meeting report missing",r=>r["Funnel Stage"]==="FIRST_MEETING"&&events(r).some(e=>e.meeting?.end<Date.now())&&!events(r).some(e=>e.meeting?.end>=Date.now())],["No next step",r=>funnel(r)&&!due(r)],["New targets waiting "+rules6().untouched+"+ days",r=>!funnel(r)&&created.get(r.ID)<Date.now()-rules6().untouched*86400000]];
+ const created=new Map((state.history4||[]).filter(h=>h.text.startsWith("Created target")).map(h=>[h.partner,Date.parse(h.at)]));
+ const open=rows.filter(r=>!closed(r)&&!blocked(r));
+ return groups.map(([k,f])=>[k,open.filter(f)]).filter(x=>x[1].length);
+}
+function desk6(rows,boss){
+ const n=rows.filter(needs6).length,risks=risk6(rows);
+ const buttons=(name,id,count)=>btn(name+(count==null?"":" · "+count),"desk6",id);
+ const personal=state.role==="Member"||state.role==="Team leader";
+ const calls=personal?callable6().length:0;
+ return '<section class="desk6"><div><small>'+esc(profileTitle())+' / '+esc(today())+'</small><h2>'+({Admin:"LC control center",LCP:"LC priorities",VP:"Department priorities","Team leader":"Team priorities",Member:"My day"}[state.role]||"Priorities")+'</h2><p>'+esc(personal?calls+(calls===1?" call ready · ":" calls ready · "):"")+esc(new Set(risks.flatMap(x=>x[1])).size)+" partners need review"+'</p></div><div>'+buttons("Review","risks")+buttons("Delivery","delivery",n)+(state.permissions?.performance===false||state.permissions?.activity===false?"":buttons(personal?"My week":"Scorecards","scores"))+(state.role==="Admin"?buttons("Health & handover","health"):"")+(!boss?buttons(fr6()?"Guide · FR":"Guide · EN","lang"):"")+'</div></section>';
+}
+
+function tools6(id){
+ const rows=activeRecords();
+ if(id==="lang"){localStorage.setItem("bcx.guide",fr6()?"en":"fr");return render()}
+ if(id==="risks"){
+  const groups=risk6(rows);
+  return modal("Follow-up review",groups.map(([label,list])=>'<h3>'+esc(label)+' · '+list.length+'</h3>'+queueList(list)).join("")||'<p>No outstanding review items.</p>');
+ }
+ if(id==="delivery"){
+  const signed=rows.filter(won).sort((a,b)=>Number(needs6(b))-Number(needs6(a)));
+  return modal("Delivery & renewal",'<p>Review missing expiry dates, upcoming renewals within ' +rules6().renewal+' days and outstanding commitments.</p>'+signed.map(r=>{
+   const c=contractOf6(r);
+   return '<div class="pulse6">'+btn(r.Name,"detail",r.ID)+'<p>'+esc([needs6(r)?"Review":"",c.status||"No plan",c.lead||r.Owner,c.end&&"Expires "+c.end].filter(Boolean).join(" · "))+'</p></div>';
+  }).join("")+(signed.length?"":"<p>Signed partnerships will appear here.</p>"));
+ }
+ if(id==="scores"&&state.permissions?.performance!==false&&state.permissions?.activity!==false){
+  modal("Outreach scorecards",'<div class="fields">'+field("since",offset6(-6),"date","From")+field("until",today(),"date","Through")+'</div><p>Tunis dates · Confirmed activity by author. Previous period uses the same number of days.</p><div id="scores6"></div>');
+  const f=$("form").elements;
+  const show=()=>{
+   const from=f.since.value,to=f.until.value;
+   if(!from||!to||from>to||from<"2000-01-01")return $("scores6").textContent="Choose a valid date range.";
+   const prev=offset6(-1-(Date.parse(to)-Date.parse(from))/86400000,from);
+   const groups=new Map(),personal=fieldTeam()||state.permissions?.team===false;
+   for(const e of state.activities){
+    if(!valid(e)||!Number.isFinite(Date.parse(e["Recorded at"])))continue;
+    const name=e.Actor||e["Responsible VP"];
+    if(personal&&(e.actorId?e.actorId!==state.team.self:name!==member))continue;
+    const d=tunisDay.format(new Date(e["Recorded at"]));
+    if(d<prev||d>to)continue;
+    const key=e.actorId||name;
+    if(!groups.has(key))groups.set(key,{name,now:[],last:0});
+    const g=groups.get(key);
+    if(d<from)g.last++;else g.now.push(e);
+   }
+   $("scores6").innerHTML=[...groups.values()].map(({name,now,last})=>{
+    const calls=now.filter(e=>e.Type==="Cold call"),meet=now.filter(e=>e.meeting).length;
+    return '<article class="pulse6"><strong>'+esc(name)+'</strong><h3>'+now.length+' actions · '+last+' previously</h3><p>'+new Set(now.map(e=>e["Partner ID"])).size+' partners · '+calls.length+(calls.length===1?' call · ':' calls · ')+now.filter(e=>e.Type==="Email").length+' emails · '+meet+' bookings</p><p>'+esc(meet?"★ Meeting maker":now.length?"✓ Outreach logged":"No current activity")+'</p></article>';
+   }).join("")||"<p>No recorded activity for these dates.</p>";
+  };
+  f.since.onchange=f.until.onchange=show;show();return;
+ }
+ if(id==="health"&&state.role==="Admin"){
+  const failures=state.activities.filter(e=>!valid(e));
+  const noOwner=rows.filter(r=>!r.Owner);
+  const body=()=>'<div class="pulse6"><b>'+esc(state.refreshPending?"Checking latest records":lastRead6?"Last successful read · "+date(new Date(lastRead6).toISOString()):"Refresh to check the source")+'</b><p>'+rows.length+' partners · '+state.activities.length+' activities · '+noOwner.length+' without a VP</p>'+btn("Refresh","refresh")+'</div><h3>Unconfirmed activity · '+failures.length+'</h3>'+failures.slice(-5).map(e=>'<p>'+esc([e.Partner,e.Type,e.Delivery].join(" · "))+'</p>').join("")+'<h3>Term handover</h3><p>Download a fresh private snapshot of partner records, goals, activities, assignments and changes. Store it securely. Login credentials are excluded.</p>'+field("term6",state.term6||"27.28","text","Term label (for example 27.28)",true)+'<h3>Recent changes</h3>'+[...(state.history4||[])].reverse().slice(0,10).map(e=>'<p>'+esc(date(e.at)+" · "+e.by+" · "+(rows.find(r=>r.ID===e.partner)?.Name||"Partner")+" · "+e.text)+'</p>').join("");
+  modal("IM · Health & handover",handover6(rows)+body(),async v=>{
+   const fresh=await remote("read");
+   if(fresh.role!=="Admin"||fresh.refreshPending)throw Error("A fresh admin session is required.");
+   const {partners,targets,activities,history4,team}=fresh;
+   const data={term:v.term6,created:new Date().toISOString(),partners,targets,activities,history4,tasks:team.tasks};
+   return download6(data,v.term6);
+  },"Download private JSON");
+ }
+ return admin6(id);
+}
+function admin6(id){
+ if(state.role!=="Admin")return;
+ const term=state.term6||"27.28";
+ if(id==="rules"){
+  const r=rules6();
+  return modal("Review deadlines",'<p>Whole days · Applies across all departments.</p><div class="fields">'+field("untouched",r.untouched,"number","Untouched target",true)+field("proposal",r.proposal,"number","Proposal follow-up",true)+field("renewal",r.renewal,"number","Expiry warning",true)+'</div>',async v=>{
+    const rules=await remote("rules6",v);state={...state,rules6:rules};
+  });
+ }
+ if(id==="archive"){
+  const y=Number(term.slice(-2));
+  return modal("Archive "+term+" and start a new term",'<p>Save a private copy of current partners, goals, tasks and activity. The LC term label will change for the team. Live records, permissions, goals and assignments carry over. Review outgoing officers in Users.</p>'+field("next",y+"."+(y+1),"text","Next term",true)+field("confirm6","","text","Type "+term+" to confirm",true),async v=>{
+   if(v.confirm6!==term)throw Error("Confirm the current term.");
+   const result=await remote("archive6",{current:term,next:v.next});
+   state={...state,...result};
+  },"Archive and change term");
+ }
+ if(id.startsWith("copy-")){
+  const item=state.archives6?.find(x=>x.id===id.slice(5));if(!item)return;
+  return modal("Download "+item.term,"<p>This copy includes private partner and activity data. Keep it in restricted storage.</p>",async()=>{
+   const data=await remote("restoreCopy6",{id:item.id});
+   return download6(data,item.term);
+  },"Download snapshot");
+ }
+}
+function rules6(){return state.rules6||{untouched:2,proposal:7,renewal:30}}
+function download6(data,label){
+ const link=document.createElement("a");
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
+ link.download="BcX-"+label.replace(/[^a-z0-9.-]/gi,"_")+"-"+today()+".json";link.click();
+ setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+ return ()=>$("notice").textContent="Private snapshot download requested.";
+}
+function handover6(rows){
+ return '<div class="pulse6">'+btn("Review deadlines","desk6","rules")+btn("Start next term","desk6","archive")+'<h3>Portfolio snapshots</h3><p>Live · '+rows.filter(won).length+' signed / '+rows.length+' partners</p>'+(state.archives6||[]).map(a=>btn(a.term+" · "+a.signed+" signed / "+a.total+" partners","desk6","copy-"+a.id)).join("")+'</div>';
 }

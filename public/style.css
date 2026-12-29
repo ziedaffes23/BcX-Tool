@@ -1139,3 +1139,18 @@ body:not(.locked) #dock4:not(:empty){display:flex;position:fixed;bottom:0;inset-
 .notifyRows>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;border-top:1px solid #ffffff25;padding:14px 0}
 #pushStatus{color:#b3ccff}
 @media(max-width:680px){#connection .accountPhoto{width:31px;height:31px}}
+
+/* Daily work and team reviews */
+.home4 .desk6,.pulse6{border:1px solid #ffffff20;border-radius:20px;padding:18px;background:#202633;color:#fafbff;min-width:0;overflow-wrap:anywhere}
+.home4 .desk6{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;background:linear-gradient(115deg,#202633 60%,#33252f)}
+.desk6 small{color:#ffaca2;font-weight:800;letter-spacing:.08em;text-transform:uppercase;font-size:11px}
+.desk6 h2,.pulse6 h3{margin:6px 0;font-size:20px;letter-spacing:-.03em}
+.desk6 p,.pulse6 p{margin:5px 0;color:#c7cedc;font-size:14px;line-height:1.5}
+.desk6>div:last-child{display:flex;gap:8px;flex-wrap:wrap}
+.desk6 button,.pulse6 button,.wa6{display:inline-flex;align-items:center;justify-content:center;background:#ffffff0f;color:white;border:1px solid #ffffff22;border-radius:14px;min-height:44px;padding:8px 14px;text-decoration:none}
+.desk6 button:hover,.pulse6 button:hover{background:#ffffff22}
+.pulse6{margin:10px 0;grid-column:1/-1}
+.pulse6 progress{accent-color:#ff4545;width:100%;height:9px}
+.pulse6 .dial6{display:block;text-align:center;background:#ff2c2c;color:white;text-decoration:none;padding:15px;border-radius:16px;font-weight:800;margin:12px 0}
+.pulse6 summary{cursor:pointer;padding:12px 0}
+@media(max-width:680px){.home4 .desk6{padding:16px;gap:10px}.desk6>div:last-child{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.desk6 button{font-size:13px;padding:8px;white-space:normal}.pulse6{padding:14px}#form .pulse6~.fields input,#form .pulse6~.fields textarea,#form .pulse6~.fields select{font-size:16px}}

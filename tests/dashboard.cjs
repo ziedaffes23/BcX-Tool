@@ -26,10 +26,33 @@ run(`detail(sampleEdit);outreach(sample,"Cold call");`);
 assert(w.document.querySelector('[name="time"]'));
 run(`gmail={token:"test",email:state.senderEmail,until:Date.now()+50000};outreach(sample,"Email");$("form").elements.template4.selectedIndex=2;$("form").elements.template4.onchange();`);
 assert(w.document.querySelector('[name="output"]').value.includes("international recruitment"));
+run(`$("form").elements.template4.selectedIndex=5;$("form").elements.template4.onchange();`);
+assert.equal(w.document.querySelector('[name="output"]').dir,"rtl");
 run(`assign4();proposal4();`);
 const preview=await run(`import4({name:"sample.csv",size:25,text:async()=>"Name,Phone\\nDemo,12345678\\nFresh,77889900"})`);
 preview();assert(w.document.getElementById("form").textContent.includes("1 excluded"));
 console.log("Contact editor, duplicate, templates, queue, assignment, library and import preview OK");
+for(const phone of [true,false]){
+ run(`window.matchMedia=()=>({matches:${phone}});state.role="Member";state.activities=[];state.partners=[sample,{...sample,ID:"blocked",Status:"DO NOT CONTACT"},{...sample,ID:"future","Next follow-up":offset6(1)}];start6()`);
+ assert.equal(run('callable6().length'),1);
+ assert.equal(w.document.querySelector('.dial6').getAttribute('href'),'tel:12345678');
+ assert.equal(run('state.activities.length'),0);
+ await assert.rejects(run('submitAction({output:"Try later",outcome:"Call back"})'),/callback/);
+ run('$("skip6").click()');
+ assert(w.document.querySelector("#form").textContent.includes("Session complete"));
+ run('state.role="Admin";tools6("health");');
+ assert(w.document.querySelector('[name="term6"]'));
+ run('state.activities=[{Actor:"Test VP",Delivery:"Recorded",Type:"Cold call","Partner ID":sample.ID,"Recorded at":new Date().toISOString()}];tools6("scores")');
+ assert(w.document.querySelector("#scores6").textContent.includes("1 call"));
+ run('state.partners=[sample];sample["Funnel Stage"]="CONTRACT_SIGNED";contract6(sample)');
+ await assert.rejects(run('submitAction({start:"2027-08-01",end:"2027-07-01"})'),/Expiry/);
+ run('sample.Notes=pack4({delivery6:{lead:"Demo",end:today()}});edit(sample)');
+ assert.equal(run('profile(merge4(sample,Object.fromEntries(new FormData($("form"))))).delivery6.lead'),"Demo");
+ run('tools6("delivery")');
+ assert(w.document.querySelector("#form").textContent.includes("Expires"));
+ run('sample["Funnel Stage"]="LEAD";sample.Notes="";$("dialog").close()');
+}
+console.log("PASS calling, callback validation, scorecards, handover and delivery");
 dom.window.close();
 })().catch(e=>{console.error(e);process.exit(1)});
 

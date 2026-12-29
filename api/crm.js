@@ -127,8 +127,8 @@ function scopeData(store,user,snapshot){
    return [{...e,...(tracked&&actor.meeting?{meeting:{...actor.meeting,invite:actor.invite}}:{}),Actor:tracked?actor.name:e.Actor||e["Responsible VP"],proposal4:!!actor?.proposal4,actorId:tracked?actor.id:"",actorRole:tracked?actor.role:"VP"}];
  });
  const library=(store.db.library||[]).filter(d=>d.vp===(junior(user)?user.vp:user.id)||user.role==="Admin");
- const history4=(store.db.history4||[]).filter(x=>["Admin","LCP"].includes(user.role)||partners.some(r=>r.ID===x.partner)&&user.role==="VP"&&user.activity!==false);
- return {library,history4,partners,activities,targets:junior(user)?[]:targets,units,department:user.department,permissions:limited?{performance:user.performance,team:user.teamAccess,activity:user.activity}:undefined,senderEmail:user.email,mailClientId:store.db.googleClientId,member:user.name,role:user.role,team,
+ const history4=(store.db.history4||[]).filter(x=>["Admin","LCP"].includes(user.role)||ids.has(x.partner)&&user.role==="VP"&&user.activity!==false);
+ return {term6:store.db.term6||"27.28",rules6:store.db.rules6,...(user.role==="Admin"?{archives6:store.db.archives6||[]}:{}),library,history4,partners,activities,targets:junior(user)?[]:targets,units,department:user.department,permissions:limited?{performance:user.performance,team:user.teamAccess,activity:user.activity}:undefined,senderEmail:user.email,mailClientId:store.db.googleClientId,member:user.name,role:user.role,team,
    ...(user.role==="Admin"?{sheet:"https://docs.google.com/spreadsheets/d/1z1mDq9hf3hDdhuCxKNcwryuEYOFcAc2SnnJNbIslRlw/edit#gid=0"}:{})};
 }
 function milestone(p){
@@ -192,7 +192,7 @@ async function dashboardCopy(){
    const result=await get(dashboardFile,{access:"private",useCache:false,abortSignal:AbortSignal.timeout(1000)});
    if(!result)return;
    const copy=await new Response(result.stream).json();
-   if(copy.at>Date.now()-3600000&&Array.isArray(copy.rows?.partners))return copy.rows;
+   if(copy.at>Date.now()-300000&&Array.isArray(copy.rows?.partners))return copy.rows;
  }catch{}
 }
 async function dashboardRows(endpoint,reader,p){
@@ -673,6 +673,48 @@ module.exports = async function handler(req,res) {
       if(!timingSafeEqual(hash,Buffer.from(auth.passwordHash,"hex"))||!user)return fail(401,"Check your email and password.");
     }
     if(!user)return fail(401,"Sign in to access the team workspace.");
+    if(["rules6","archive6","restoreCopy6"].includes(payload.action)){
+      check(user.role==="Admin");
+      const db=store.db;
+      const term=db.term6||"27.28";
+      const archives=db.archives6||[];
+      if(payload.action==="restoreCopy6"){
+        const item=archives.find(x=>x.id===payload.id);
+        check(item,"Unknown archive.",404);
+        const copy=await get("handover/"+item.id+".json",{access:"private",useCache:false});
+        check(copy,"Archive unavailable.",404);
+        return res.json({data:await new Response(copy.stream).json()});
+      }
+      if(payload.action==="rules6"){
+        const rules={};
+        for(const k of ["untouched","proposal","renewal"]){
+          const v=Number(payload[k]);
+          check(Number.isInteger(v)&&v>=1&&v<=365,"Use whole days from 1 to 365.",400);
+          rules[k]=v;
+        }
+        db.rules6=rules;
+        await persist(store);
+        return res.json({data:rules});
+      }
+      check(payload.current===term,"Term changed. Refresh before archiving.",409);
+      const next=payload.next;
+      check(typeof next==="string"&&/^\d{2}\.\d{2}$/.test(next)&&Number(next.slice(0,2))===Number(term.slice(-2))&&Number(next.slice(-2))===Number(next.slice(0,2))+1,"Enter the next consecutive term, e.g. 28.29.",400);
+      const fresh=scopeData(store,user,await workbook(endpoint,user,{action:"read"}));
+      const {partners,activities,targets,history4,team}=fresh;
+      const at=new Date().toISOString(),id=randomBytes(16).toString("hex");
+      const data=JSON.stringify({term,at,partners,activities,targets,history4,tasks:team.tasks});
+      check(Buffer.byteLength(data)<3900000,"Snapshot exceeds download size. Use the local export instead.",413);
+      const path="handover/"+id+".json";
+      await put(path,data,{access:"private",addRandomSuffix:false,allowOverwrite:false,contentType:"application/json"});
+      {
+        db.archives6=[...archives,{id,term,at,total:partners.length,signed:partners.filter(r=>r["Funnel Stage"]==="CONTRACT_SIGNED").length}];
+        db.term6=next;
+        await persist(store);
+      }
+      return res.json({data:{term6:next,archives6:db.archives6}});
+    }
+
+
     if(payload.action==="phone"){
       check(user.role!=="Viewer");
       return res.json({data:await reminders.control(store,user,payload,check,persist)});

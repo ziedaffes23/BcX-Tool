@@ -2,14 +2,14 @@ const assert=require('node:assert/strict'),crypto=require("node:crypto");
 const path=require("node:path");
 const dir=path.resolve(__dirname,"..");
 const lib=require.resolve("@vercel/blob",{paths:[dir]});
-let dashboard=null;
+let dashboard=null;const snapshots=new Map();
 let value=null,version=0;
 class BlobPreconditionFailedError extends Error {}
 let conflictOnce=false;
 require.cache[lib]={exports:{
  BlobPreconditionFailedError,head:async()=>({etag:version}),
- get:async file=>file==="team/dashboard-v1.json"?dashboard?{stream:dashboard}:null:value?{stream:value,blob:{etag:version}}:null,
- put:async(_,v,opt)=>{if(_==="team/dashboard-v1.json"){assert.equal(opt.access,"private");dashboard=v;return;}if(conflictOnce){conflictOnce=false;throw new BlobPreconditionFailedError()}assert.equal(opt.access,"private");assert.equal(opt.ifMatch,version||undefined);value=v;version++}
+ get:async file=>snapshots.has(file)?{stream:snapshots.get(file)}:file==="team/dashboard-v1.json"?dashboard?{stream:dashboard}:null:value?{stream:value,blob:{etag:version}}:null,
+ put:async(_,v,opt)=>{if(_.startsWith("handover/")){assert.equal(opt.access,"private");snapshots.set(_,v);return;}if(_==="team/dashboard-v1.json"){assert.equal(opt.access,"private");dashboard=v;return;}if(conflictOnce){conflictOnce=false;throw new BlobPreconditionFailedError()}assert.equal(opt.access,"private");assert.equal(opt.ifMatch,version||undefined);value=v;version++}
 }};
 const handler=require(dir+"/api/crm.js");
 const auth=p=>({salt:"salt",passwordHash:crypto.scryptSync(p,"salt",64).toString("hex")});
@@ -26,7 +26,26 @@ async function run(cookie,action,p={},code=200){
  return session||data.data;
 }
 const login=(name,password="group",code)=>run("","login",{email:name+"@aiesec.net",password},code);
+async function testHandover(){
+ const im=await login("affes.zied","private"),vp=await login("adem.bahri");
+ for(const action of ["archive6","rules6","restoreCopy6"])await run(vp,action,{},403);
+ await run(im,"rules6",{untouched:0},400);
+ await run(im,"rules6",{untouched:3,proposal:8,renewal:21});
+ await run(im,"archive6",{current:"27.28",next:"31.32"},400);
+ const result=await run(im,"archive6",{current:"27.28",next:"28.29"});
+ assert.equal(result.archives6[0].signed,1);
+ assert.equal((await run(vp,"read")).archives6,undefined);
+ assert.equal((await run(im,"read")).rules6.proposal,8);
+ const snap=await run(im,"restoreCopy6",{id:result.archives6[0].id});
+ assert.equal(snap.partners.length,2);
+ assert(!JSON.stringify(snap).includes("passwordHash"));
+ await run(im,"archive6",{current:"27.28",next:"28.29"},409);
+ console.log("PASS private snapshot, review deadlines, term transition and admin permissions");
+ value=null;version=0;
+}
+
 (async()=>{
+ await testHandover();
  const {generateKeyPair,exportJWK,SignJWT}=await import('jose');
  const {privateKey,publicKey}=await generateKeyPair('RS256');
  const jwk={...await exportJWK(publicKey),kid:'fixture',alg:'RS256'};
