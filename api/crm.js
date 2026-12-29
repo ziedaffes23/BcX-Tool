@@ -123,16 +123,21 @@ function scopeData(store,user,snapshot){
    const tracked=actor?.partner===e["Partner ID"]&&actor?.owner===e["Responsible VP"]&&actor?.name;
    const mine=tracked&&team.people.some(p=>p.id===actor.id&&p.vp===actor.vp);
    if(junior(user)&&!ids.has(e["Partner ID"])&&!mine)return [];
-   return [{...e,...(tracked&&actor.meeting?{meeting:{...actor.meeting,invite:actor.invite}}:{}),Actor:tracked?actor.name:e.Actor||e["Responsible VP"],actorId:tracked?actor.id:"",actorRole:tracked?actor.role:"VP"}];
+   return [{...e,...(tracked&&actor.meeting?{meeting:{...actor.meeting,invite:actor.invite}}:{}),Actor:tracked?actor.name:e.Actor||e["Responsible VP"],proposal4:!!actor?.proposal4,actorId:tracked?actor.id:"",actorRole:tracked?actor.role:"VP"}];
  });
- return {partners,activities,targets:junior(user)?[]:targets,units,department:user.department,permissions:limited?{performance:user.performance,team:user.teamAccess,activity:user.activity}:undefined,senderEmail:user.email,mailClientId:store.db.googleClientId,member:user.name,role:user.role,team,
+ const library=(store.db.library||[]).filter(d=>d.vp===(junior(user)?user.vp:user.id)||user.role==="Admin");
+ const history4=(store.db.history4||[]).filter(x=>["Admin","LCP"].includes(user.role)||partners.some(r=>r.ID===x.partner)&&user.role==="VP"&&user.activity!==false);
+ return {library,history4,partners,activities,targets:junior(user)?[]:targets,units,department:user.department,permissions:limited?{performance:user.performance,team:user.teamAccess,activity:user.activity}:undefined,senderEmail:user.email,mailClientId:store.db.googleClientId,member:user.name,role:user.role,team,
    ...(user.role==="Admin"?{sheet:"https://docs.google.com/spreadsheets/d/1z1mDq9hf3hDdhuCxKNcwryuEYOFcAc2SnnJNbIslRlw/edit#gid=0"}:{})};
 }
 function milestone(p){
  if(p.type==="Email")return p.proposal==="yes"?"PROPOSAL":"";
  if(p.outcome==="Negotiation started")return "NEGOTIATION";
  if(p.outcome==="Proposal sent")return "PROPOSAL";
- if(p.outcome==="Meeting booked"||p.type.endsWith("Meeting")&&!["No answer","Wrong number","Call back"].includes(p.outcome))return "FIRST_MEETING";
+ if(p.outcome==="Meeting booked")return "FIRST_MEETING";
+ if(p.type.endsWith("Meeting")&&p.outcome==="Completed")return "MET";
+ if(p.outcome==="Interested"||p.outcome==="Proposal requested")return "INTERESTED";
+ if(["Connected","Declined","Call back"].includes(p.outcome))return "CONNECTED";
  return "";
 }
 function viewerData(store,user,snapshot){
@@ -296,6 +301,15 @@ async function operate(store,user,p,endpoint,config){
    const empty=juniorUser&&!store.db.assignments.some(a=>a.vp===user.vp&&store.db.members.some(m=>m.id===a.person&&visible(user,m)))&&!Object.values(store.db.actors).some(a=>a.id===user.id||user.role==="Team leader"&&a.vp===user.vp);
    return scopeData(store,user,empty?{partners:[],activities:[]}:await dashboardRows(endpoint,owner,p));
  }
+ function audit4(partner,text){
+   (store.db.history4??=[]).push({partner,text,by:user.name,at:new Date().toISOString()});
+ }
+ if(p.action==="stop4"){
+   const r=await loadPartner(p.partnerId);
+   check(owner.role==="VP"&&r.Owner===owner.name&&(!juniorUser||assignment(store,r)?.id===user.id));
+   const result=await workbook(endpoint,owner,{action:"save",kind:"partners",original:r,next:{...r,Status:"DO NOT CONTACT"}});
+   audit4(r.ID,"Do not contact");await persist(store);return result;
+ }
  if(p.action==="delegate"){
    check(user.teamAccess!==false);
    check(["Admin","VP","Team leader"].includes(user.role));
@@ -310,6 +324,7 @@ async function operate(store,user,p,endpoint,config){
    else check(!juniorUser,"Return the partner to your own name or ask your VP.");
    store.db.assignments=store.db.assignments.filter(a=>a.partner!==r.ID);
    if(next)store.db.assignments.push({partner:r.ID,person:next.id,vp:vp.id,by:user.name,at:new Date().toISOString()});
+   audit4(r.ID,"Assignment · "+(current?.name||r.Owner)+" → "+(next?.name||r.Owner));
    await persist(store);
    return {saved:true,delegate:next?.id||"",delegateName:next?.name||""};
  }
@@ -333,7 +348,9 @@ async function operate(store,user,p,endpoint,config){
    const approvedOwner=store.users.find(u=>u.role==="VP"&&!u.disabled&&u.name===next.Owner)?.name;
    if(store.db.leadership&&p.kind==="partners"&&next.Owner&&next.Owner!==original?.Owner)check(approvedOwner,"Select an active VP.",400);
    const saved=await workbook(endpoint,user,{action:"save",kind:p.kind,original,next,approvedOwner});
-   if(p.kind==="partners"&&original?.Owner!==next.Owner&&store.db.assignments.some(a=>a.partner===next.ID)){
+   if(p.kind==="partners"&&saved.saved){
+     audit4(next.ID,(original?"Changed "+Object.keys(next).filter(k=>next[k]!==original[k]).join(", "):"Created target")+(original?.Owner!==next.Owner?" · "+(original?.Owner||"Unassigned")+" → "+(next.Owner||"Unassigned"):"")+(next["Funnel Stage"]!==original?.["Funnel Stage"]?" → "+next["Funnel Stage"]:""));
+     if(original?.Owner!==next.Owner)
      store.db.assignments=store.db.assignments.filter(a=>a.partner!==next.ID);
      await persist(store);
    }
@@ -354,7 +371,14 @@ async function operate(store,user,p,endpoint,config){
  check(typeof p.output==="string"&&p.output.trim()&&p.output.length<30000,"Enter the message or call notes.",400);
  let attachment;
  if(p.attachment!==undefined){
-   const pdf=p.attachment;
+   let pdf=p.attachment;
+   if(pdf?.library){
+     const doc=store.db.library?.find(x=>x.id===pdf.library&&x.vp===owner.id);
+     check(doc,"Proposal unavailable.",400);
+     const blob=await get("proposals/"+doc.id+".pdf",{access:"private",useCache:false});
+     check(blob,"File unavailable.",400);
+     pdf={name:doc.name,data:Buffer.from(await new Response(blob.stream).arrayBuffer()).toString("base64")};
+   }
    if(pdf?.upload&&p.type==="Email")pdf.data=await collectPdf(user,pdf);
    check(p.type==="Email"&&pdf&&typeof pdf.name==="string"&&/^.{1,116}[.]pdf$/i.test(pdf.name)&&!/[\\/\x00-\x1f\x7f]/.test(pdf.name)&&typeof pdf.data==="string"&&pdf.data.length<=33333336,"Choose one PDF up to 25 MB.",400);
    const bytes=Buffer.from(pdf.data,"base64");
@@ -370,10 +394,10 @@ async function operate(store,user,p,endpoint,config){
   }
   check(!store.db.actors[id]||JSON.stringify(store.db.actors[id].meeting)===JSON.stringify(meeting),"Meeting changed. Reopen the partner before retrying.",409);
   if(!store.db.actors[id]){
-   store.db.actors[id]={meeting,...(meeting?{invite:"pending",invitee:user.email}:{}),id:user.id,name:user.name,role:user.role,owner:r.Owner,vp:owner.id,partner:r.ID};
+   store.db.actors[id]={proposal4:p.proposal==="yes",meeting,...(meeting?{invite:"pending",invitee:user.email}:{}),id:user.id,name:user.name,role:user.role,owner:r.Owner,vp:owner.id,partner:r.ID};
    await persist(store);
  }
- const request={action:"contact",attachment,...(owner.department?{department:owner.department}:{}),partnerId:r.ID,owner:r.Owner,id,type:p.type};
+ const request={action:"contact",time:String(p.time||""),attachment,...(owner.department?{department:owner.department}:{}),partnerId:r.ID,owner:r.Owner,id,type:p.type};
  for(const key of ["outcome","subject","output","to","proof","nextDate"])request[key]=String(p[key]||"");
  if(juniorUser){
    if(p.type==="Email")request.output+="\n\nContact AIESEC · "+user.name+" | "+user.email;
@@ -386,7 +410,7 @@ async function operate(store,user,p,endpoint,config){
    // Only advance a confirmed touch. A failed stage write must never retry an email.
    try{
      const current=await loadPartner(r.ID);
-     const order=["LEAD","CONTACTED","FIRST_MEETING","PROPOSAL","NEGOTIATION"];
+     const order=["LEAD","CONTACTED","CONNECTED","INTERESTED","FIRST_MEETING","MET","PROPOSAL","NEGOTIATION"];
      const from=current["Funnel Stage"]||"LEAD";
      progress.stage=from;
      if(current.Owner===owner.name&&order.includes(from)&&order.indexOf(target)>order.indexOf(from)){
@@ -634,6 +658,29 @@ module.exports = async function handler(req,res) {
       if(!timingSafeEqual(hash,Buffer.from(auth.passwordHash,"hex"))||!user)return fail(401,"Check your email and password.");
     }
     if(!user)return fail(401,"Sign in to access the team workspace.");
+    if(payload.action==="library4"){
+      check(user.role==="VP");
+      const docs=store.db.library??=[];
+      if(payload.remove){
+        const d=docs.find(x=>x.id===payload.remove&&x.vp===user.id);
+        check(d);
+        docs.splice(docs.indexOf(d),1);
+        await persist(store);
+        await del("proposals/"+d.id+".pdf");
+      }else{
+        const pdf=payload.pdf;
+        check(pdf&&typeof pdf.name==="string"&&/^[a-zA-Z0-9_ .()-]{1,110}[.]pdf$/i.test(pdf.name),"Use a short PDF filename without special characters.",400);
+        const data=pdf.upload?await collectPdf(user,pdf):pdf.data;
+        check(typeof data==="string");
+        const bytes=Buffer.from(data,"base64");
+        check(bytes.length<=pdfMax&&bytes.subarray(0,5).toString()==="%PDF-"&&bytes.subarray(-1024).includes("%%EOF"),"Invalid PDF.",400);
+        const id=require("node:crypto").randomUUID();
+        await put("proposals/"+id+".pdf",bytes,{access:"private",addRandomSuffix:false,contentType:"application/pdf"});
+        docs.push({name:pdf.name,vp:user.id,id});
+        await persist(store);
+      }
+      return res.json({data:docs.filter(x=>x.vp===user.id)});
+    }
     if(payload.action==="pdfPart"){
       await pdfPart(user,payload);
       return res.json({data:{uploaded:true}});
@@ -726,7 +773,7 @@ module.exports = async function handler(req,res) {
       for(const u of store.users)if(!u.slot&&!junior(u)&&u.role!=="Viewer")u.disabled=store.db.blocked.includes(u.id);
       return res.json({data:await teamResult()});
     }
-    if(!["read","save","contact","delegate"].includes(action))return fail(400,"Unknown action.");
+    if(!["read","save","contact","delegate","stop4"].includes(action))return fail(400,"Unknown action.");
     let data;
     if(action==="read"){
       const fast=payload.bootstrap===true;

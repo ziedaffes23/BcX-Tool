@@ -5,10 +5,12 @@ const lib=require.resolve("@vercel/blob",{paths:[dir]});
 let value=null,version=0;
 class BlobPreconditionFailedError extends Error {}
 let conflictOnce=false;
+const docs=new Map();
 require.cache[lib]={exports:{
+ del:async k=>docs.delete(k),
  BlobPreconditionFailedError,head:async()=>({etag:version}),
- get:async()=>value?{stream:value,blob:{etag:version}}:null,
- put:async(_,v,opt)=>{if(conflictOnce){conflictOnce=false;throw new BlobPreconditionFailedError()}assert.equal(opt.access,"private");assert.equal(opt.ifMatch,version||undefined);value=v;version++}
+ get:async k=>k.startsWith("proposals/")?{stream:docs.get(k)}:value?{stream:value,blob:{etag:version}}:null,
+ put:async(_,v,opt)=>{if(_.startsWith("proposals/")){assert.equal(opt.access,"private");docs.set(_,v);return;}if(conflictOnce){conflictOnce=false;throw new BlobPreconditionFailedError()}assert.equal(opt.access,"private");assert.equal(opt.ifMatch,version||undefined);value=v;version++}
 }};
 const handler=require(dir+"/api/crm.js");
 const auth=p=>({salt:"salt",passwordHash:crypto.scryptSync(p,"salt",64).toString("hex")});
@@ -84,11 +86,18 @@ global.fetch=async(endpoint,options)=>{
  await run(m.session,"contact",p);
  assert.equal(book.activities.length,1);
  const pdf={name:"Proposal.pdf",data:Buffer.from("%PDF-1.7\nExample\n%%EOF").toString("base64")};
+ await run(m.session,"library4",{pdf},403);
+ const published=await run(v,"library4",{pdf});
+ assert.equal((await run(m.session,"read")).library.length,1);
+ assert.equal((await run(other,"read")).library.length,0);
+ await run(other,"library4",{remove:published[0].id},403);
+ assert.equal(book.partners[0]["Funnel Stage"],"CONNECTED");
  for(const attachment of [{...pdf,name:"bad.exe"},{...pdf,data:"invalid"},{...pdf,data:"A".repeat(2796205)}]){
    await run(m.session,"contact",{...p,id:"bad-file-test-002",type:"Email",subject:"Test",to:"alpha@example.invalid",attachment},400);
  }
- await run(m.session,"contact",{...p,id:"activity-test-002",gmailToken:"fake",attachment:pdf,type:"Email",subject:"Test",to:"alpha@example.invalid"});
+ await run(m.session,"contact",{...p,id:"activity-test-002",gmailToken:"fake",attachment:{library:published[0].id},type:"Email",subject:"Test",to:"alpha@example.invalid"});
  assert.deepEqual(lastAttachment,{name:pdf.name});
+ await run(v,"library4",{remove:published[0].id});assert.equal(docs.size,0);
  console.log("PASS attachment forwarding and rejection checks");
  assert.match(book.activities[1].Output,/junior@aiesec.net/);
  for(const actor of [m.session,tl.session,v,z]){

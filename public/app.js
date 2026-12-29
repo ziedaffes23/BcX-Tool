@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const views=["Target list","Sales funnel","Follow-ups","Activity log","Performance","Members","Users","Overview"];
-const stages={LEAD:"Target",CONTACTED:"Contacted",FIRST_MEETING:"First meeting",PROPOSAL:"Proposal",NEGOTIATION:"Negotiation",CONTRACT_SIGNED:"Signed",LOST:"Lost"};
+const stages={LEAD:"Target",CONTACTED:"Attempted",CONNECTED:"Connected",INTERESTED:"Interested",FIRST_MEETING:"Meeting booked",MET:"Meeting completed",PROPOSAL:"Proposal sent",NEGOTIATION:"Negotiation",CONTRACT_SIGNED:"Signed",LOST:"Lost"};
 let teamVP="";
 let overdueOnly=false;
 let view=0,page=0,query="",owner="",dept="",stage="",submitAction;
@@ -9,7 +9,7 @@ const valid=e=>["Recorded","Sent"].includes(e.Delivery);
 const events=r=>state.activities.filter(e=>e["Partner ID"]===r.ID).reverse();
 const funnel=r=>Boolean((r["Funnel Stage"]&&r["Funnel Stage"]!=="LEAD")||events(r).some(valid));
 const won=r=>r["Funnel Stage"]==="CONTRACT_SIGNED";
-const due=r=>r["Next follow-up"]&&!won(r)&&r["Funnel Stage"]!=="LOST";
+const due=r=>!blocked(r)&&r["Next follow-up"]&&!won(r)&&r["Funnel Stage"]!=="LOST";
 const today=()=>new Date().toLocaleDateString("sv-SE",{timeZone:"Africa/Tunis"});
 const date=d=>!d?"Date unavailable":d.length===10?d:new Date(d).toLocaleString("en-GB",{timeZone:"Africa/Tunis",dateStyle:"medium",timeStyle:"short"});
 const rate=(n,d)=>d?(100*n/d).toFixed(1)+"%":"—";
@@ -135,6 +135,7 @@ function syncLeader(){
 
 
 function actionButtons(r,showDetails=true){
+ if(blocked(r))return btn("Do not contact","detail",r.ID);
  if(live&&!ownWork(r)&&(state.role!=="VP"||r.Owner)){
    return showDetails?btn("View details","detail",r.ID):"";
  }
@@ -220,7 +221,7 @@ const compact=()=>window.matchMedia?.("(max-width: 680px)").matches;
 function phoneCards(rows){
  return '<div class="phoneCards">'+rows.map(r=>{
    const when=r["Next follow-up"];
-   const can=ownWork(r)&&r.Owner;
+   const can=!blocked(r)&&ownWork(r)&&r.Owner;
    const number=String(r.Phone||"").split(/[,;\/]|\s+or\s+/i)[0].replace(/[\s().-]/g,"");
    const dial=can&&/^\+?\d{6,15}$/.test(number);
    const stageName=funnel(r)?stages[r["Funnel Stage"]]||"Contacted":"Target";
@@ -241,7 +242,7 @@ document.addEventListener("click",e=>{
  const link=e.target.closest("a[data-dial]");
  if(!link)return;
  const record=state.partners.find(p=>p.ID===link.dataset.dial);
- if(!record||!ownWork(record)){e.preventDefault();return}
+ if(!record||blocked(record)||!ownWork(record)){e.preventDefault();return}
  outreach(record,"Cold call");
 });
 window.matchMedia?.("(max-width: 680px)").addEventListener?.("change",()=>{if(live&&!$("dialog").open)render()});
@@ -264,7 +265,7 @@ function daysInView(){
  const end=Date.parse(today()+"T12:00:00Z");
  return Array.from({length:period},(_,i)=>new Date(end-(period-1-i)*86400000).toISOString().slice(0,10));
 }
-function isOverdue(r){return due(r)&&r["Next follow-up"]<today();}
+function isOverdue(r){return due(r)&&(r["Next follow-up"]<today()||r["Next follow-up"]===today()&&profile(r).time&&profile(r).time<tunisTime());}
 function activityChart(days,items){
  const values=days.map(day=>items.filter(e=>e.day===day).length);
  const peak=Math.max(4,Math.ceil(Math.max(...values)/4)*4);
@@ -485,8 +486,8 @@ function stageButton(r){
 function setDealStage(r){
  if(!canSetStage(r)||!funnel(r))throw Error("Only the responsible VP or LC management can change this stage.");
  const from=r["Funnel Stage"]&&r["Funnel Stage"]!=="LEAD"?r["Funnel Stage"]:"CONTACTED";
- modal("Move "+r.Name,`<p class="guide">Current stage · ${esc(stages[from])}</p>${field("destination","",["",...Object.keys(stages).slice(1).filter(x=>x!==from)],"Move to",true)}<p class="guide">Choose Proposal once it has been sent. Confirm Signed or Lost only when the decision is final.</p>`,async v=>{
-  await saveRecord("partners",r,{...r,"Funnel Stage":v.destination});
+ modal("Move "+r.Name,`<p class="guide">Current stage · ${esc(stages[from])}</p>${field("destination","",["",...Object.keys(stages).slice(1).filter(x=>x!==from)],"Move to",true)}<p class="guide">Choose Proposal once it has been sent. Confirm Signed or Lost only when the decision is final.</p>${field("loss","","text","Reason if lost")}`,async v=>{
+  if(v.destination==="LOST"&&!v.loss.trim())throw Error("Enter the reason lost.");await saveRecord("partners",r,{...r,"Funnel Stage":v.destination,...(v.destination==="LOST"?{"Rejection Reason":v.loss}:{})});
   stage="";
  },"Move partner");
 }
@@ -503,7 +504,7 @@ function agenda(rows){
  const next=r["Next follow-up"];
  const label=day===next?"":`<h3 class="${isOverdue(r)?"danger":""}">${friendlyDay(next)}</h3>`;
  day=next;
- return label+`<div class="appointment"><div class="identity"><b class="avatar">${initials(r.Name)}</b><div>${btn(r.Name,"detail",r.ID,"name")}<small>${esc(r.Phone||r.Email||"No contact details")}</small></div></div><span>${esc(r.delegateName||r.Owner||"Unassigned")}</span><span class="chip">${esc(stages[r["Funnel Stage"]]||"Target")}</span>${actionButtons(r)}</div>`;
+ return label+`<div class="appointment"><div class="identity"><b class="avatar">${initials(r.Name)}</b><div>${btn(r.Name,"detail",r.ID,"name")}<small>${esc([profile(r).time,r.Phone||r.Email||"No contact details"].filter(Boolean).join(" · "))}</small></div></div><span>${esc(r.delegateName||r.Owner||"Unassigned")}</span><span class="chip">${esc(stages[r["Funnel Stage"]]||"Target")}</span>${actionButtons(r)}</div>`;
  }).join("")}</div>`;
 }
 function quickFind(){
@@ -568,29 +569,6 @@ function profileTitle(){
  if(state.role==="Admin")return "LCVP IM · Admin";
  return (state.role==="VP"?"LCVP":state.role)+" "+unit;
 }
-function welcomePage(){
- const {first}=welcomeIdentity();
- const lcp=state.role==="LCP",manager=state.role==="VP",lead=state.role==="Team leader";
- const rows=state.partners.filter(r=>r.ID&&(lcp||!manager||r.Owner===member));
- const targets=rows.filter(r=>!funnel(r)),open=rows.filter(r=>funnel(r));
- const follow=rows.filter(due).sort((a,b)=>a["Next follow-up"].localeCompare(b["Next follow-up"]));
- const late=follow.filter(isOverdue).length;
- const tasks=state.team.tasks.filter(t=>t.status!=="Done");
- const meetings=myMeetings();
- const cards=[["Target list",fieldTeam()&&!lead?"My targets":"Target list",targets],["Sales funnel","In the funnel",open],["Follow-ups","Follow-ups",follow]];
- const primary=manager&&state.permissions?.performance===false?btn("My targets","view",0):lcp||manager?btn("Performance","view",4):btn(lead?"My team":"My tasks","view",5);
- const scope=lcp?"LC overview":manager?"Your department":lead?"Your team":"Assigned to you";
- const next=follow.slice(0,4).map(r=>`<button data-action="detail" data-id="${esc(r.ID)}"><strong>${esc(r.Name)}</strong><span>${esc(r.delegateName||r.Owner)}</span><small>${isOverdue(r)?"Overdue · ":""}${esc(r["Next follow-up"])}</small></button>`).join("");
- const list=lcp?baseTargets.map(t=>`<div class="unitRow">${badgeArt(t.Department)}<strong>${esc(t.Department)}</strong><span>${esc(t["Department owner"])}</span></div>`).join(""):meetings.slice(0,3).map(e=>`<button data-action="calendar"><strong>${esc(e.title)}</strong><span>${esc(localMeetingTime(e))}</span></button>`).join("");
- return `<div class="welcome">
- <div class="startGrid">
- ${welcomeBanner(lcp?"LC-wide partnership performance.":targets.length+" "+(targets.length===1?"target":"targets")+" awaiting first contact.",primary)}
- <div class="shortlist">${cards.map(([key,label,data],i)=>`<button data-action="homeList" data-id="${i}"><i>${icon(key)}</i><span>${label}</span><b>${data.length}</b>${icon("detail")}</button>`).join("")}</div>
- <section class="surface homeRows"><div class="split"><h2>Next follow-ups</h2>${btn("View all","homeList",2)}</div><p>${scope} · ${late} overdue</p>${next||'<p class="sub">No upcoming follow-ups.</p>'}</section>
- <section class="surface homeRows"><div class="split"><h2>${lcp?"Departments":"My meetings"}</h2>${lcp?"":btn("Calendar","calendar")}</div>${list||'<p class="sub">No upcoming meetings.</p>'}
- ${fieldTeam()?btn(tasks.length+" open tasks","view",5):manager?btn("Department performance","view",4):""}</section>
- </div></div>`;
-}
 function welcomeBanner(message,action){
  const {unit,first}=welcomeIdentity();
  const logo=unit==="IM"?'<img src="im.png" alt="IM">':unit==="LC Thyna"?'<img src="lc-thyna.png" alt="">':badgeArt(unit);
@@ -598,50 +576,207 @@ function welcomeBanner(message,action){
  return `<section class="dayHero"><div class="dayIntro"><div class="dayRole">${logo}<div><b>${esc(profileTitle())}</b><small>LC THYNA · 27.28</small></div></div><p>${esc(day)}</p><h1>Welcome, ${esc(first)}<span>.</span></h1><div class="dayMessage">${esc(message)}</div><div class="buttons">${action}${state.role==="Admin"?btn("Manage goals","goals"):state.role==="Viewer"?btn("Refresh","refresh"):btn("My calendar","calendar")}</div></div><div class="dayArt">${mascot()}</div></section>`;
 }
 
-function overview(){
- const rows=state.partners.filter(r=>r.ID);
- const {people,tasks}=state.team;
- const members=people.filter(x=>["Member","Team leader"].includes(x.role));
- const pending=tasks.filter(t=>t.status!=="Done"&&t.due<today());
- const missing=state.targets.filter(t=>t.Department&&t["Signed target"]==="");
- const signed=rows.filter(won).length;
- const quota=state.targets.reduce((n,t)=>n+Number(t["Signed target"]),0);
- const active=rows.filter(r=>funnel(r)&&!won(r)&&r["Funnel Stage"]!=="LOST");
- const days=daysInView().slice(-7);
- const recent=state.activities.filter(e=>valid(e)&&Number.isFinite(Date.parse(e["Recorded at"]))&&days.includes(tunisDay.format(new Date(e["Recorded at"]))));
- const issues=[
- ["Follow-ups",rows.filter(isOverdue).length,"Overdue follow-ups","late",""],
- ["assign",rows.filter(r=>!r.Owner&&!funnel(r)).length,"Unassigned targets","unassigned",""],
- ["Members",pending.length,"Overdue tasks","lateJobs",""],
- ["Target list",missing.length,"Goals to set","goals",""]
- ];
- const leadRows=state.targets.filter(t=>t.Department).map((t,i)=>{
-   const name=t["Department owner"],vp=people.find(p=>p.name===name);
-   const owned=rows.filter(r=>r.Owner===name);
-   const group=members.filter(m=>m.vp===vp?.id);
-   const count=rows.filter(r=>r.Department===t.Department&&won(r)).length;
-   const n=t["Signed target"];
-   return `<div class="leader"><div class="identity"><b class="avatar shade${i}">${initials(name)}</b><div><strong>${esc(name)}</strong><small>${esc(t.Department)} · ${group.length} ${group.length===1?"member":"members"}</small></div></div>
-   <div class="figures"><b>${owned.length}</b><small>Partners</small></div><div class="figures"><b>${recent.filter(e=>e["Responsible VP"]===name).length}</b><small>Activities · 7d</small></div>
-   <button class="miniGoal" data-action="goal" data-id="${esc(t.Department)}"><span>${n===""?"Set goal":count+" / "+esc(n)+" signed"}</span><div class="meter"><i style="width:${Number(n)?Math.min(100,count*100/n):0}%"></i></div></button>
-   ${btn("Review","reviewVP",name)}</div>`;
- }).join("");
- const report=reportEvents();
- const stats=[["Target list","All partners",rows.length,"allPartners",""],["Sales funnel","Open deals",active.length,"openDeals",""],["Signed","Signed",signed,"metric","3"],["Members","Members",members.length,"view","5"]];
- const feed=[...tasks.flatMap(t=>t.updates.map(u=>({at:u.at,name:u.by,label:u.status+" · "+t.title,action:"manage",id:t.id}))),...state.activities.filter(valid).map(e=>({at:e["Recorded at"],name:e.Actor||e["Responsible VP"],label:e.Type+" · "+e.Partner,action:"detail",id:e["Partner ID"]}))].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,6);
- return `<div class="overview">
- <div class="hub">
- ${welcomeBanner(missing.length?missing.length+" department "+(missing.length===1?"goal needs":"goals need")+" a target.":signed+" of "+quota+" partnerships signed.",btn("Performance","view",4))}
- <div class="shortlist">${stats.slice(0,3).map(([key,label,value,action,id])=>`<button data-action="${action}" data-id="${id}"><i>${icon(key)}</i><span>${label}</span><b>${value}</b>${icon("detail")}</button>`).join("")}</div>
- <section class="departments"><div class="split"><h2>Departments</h2>${btn("All members · "+members.length,"view",5,"quiet")}</div><div class="covers">${state.targets.filter(t=>t.Department).map((t,i)=>`<button class="cover" data-action="reviewVP" data-id="${esc(t["Department owner"])}">${badgeArt(t.Department)}<span>${esc(t.Department)}<small>${esc(t["Department owner"])}</small></span></button>`).join("")}</div></section>
- <section class="orbitBlock"><div class="split"><h2>Team activity</h2>${btn("Log","view",3,"quiet")}</div>${orbitPanel(report.items)}</section>
- <div class="issuesBar">${issues.map(([symbol,n,label,action,id])=>`<button data-action="${action}" data-id="${id}"><b>${n}</b><span>${label}</span></button>`).join("")}</div>
- <div class="contactRail" aria-label="Department leads">${icon("Members")}${state.targets.filter(t=>t.Department).map((t,i)=>`<button data-action="reviewVP" data-id="${esc(t["Department owner"])}" aria-label="${esc(t["Department owner"])}" title="${esc(t["Department owner"])}" class="avatar shade${i}">${initials(t["Department owner"])}</button>`).join("")}${state.role==="Admin"?btn("Users","view",6):btn("Members","view",5)}</div></div>
- <div class="adminGrid">${activityChart(report.days,report.items)}<section class="surface leads"><div class="split"><h2>Department leads</h2>${btn("Performance","view",4,"quiet")}</div>${leadRows}</section>
- <section class="surface recent"><div class="split"><h2>Latest updates</h2>${btn("Activity log","view",3,"quiet")}</div>${feed.map(f=>`<button data-action="${f.action}" data-id="${esc(f.id)}"><b>${esc(f.name)}</b><span>${esc(f.label)}</span><small>${esc(date(f.at))}</small></button>`).join("")||'<p class="sub">Calls, emails and task updates will appear here.</p>'}</section>
- <section class="surface shortcuts">${state.role==="Admin"?"<h2>Administration</h2>"+btn("Manage accounts","view",6):"<h2>LC overview</h2>"+btn("Review performance","view",4)}${btn("Review member tasks","view",5)}${btn("Edit department goals","goals")}</section>
- </div></div>`;
+function profile(r){
+ const pieces=String(r.Notes||"").split("\n[BCX4] ");
+ let meta={};
+ if(pieces.length>1){try{meta=JSON.parse(pieces.at(-1))||{};pieces.pop()}catch{meta={}}}
+ return {...meta,contacts:Array.isArray(meta.contacts)?meta.contacts:[],notes:pieces.join("\n[BCX4] ")};
 }
+function pack4(meta){
+ const {notes,...data}=meta;
+ return (notes||"")+"\n[BCX4] "+JSON.stringify(data);
+}
+function blocked(r){return r.Status==="DO NOT CONTACT"}
+function keys4(r){
+ const keys=["n:"+String(r.Name||"").normalize("NFD").toLowerCase().replace(/[\u0300-\u036f\s.,'-]/g,"")];
+ for(const c of [r,...profile(r).contacts]){
+ const e=String(c.Email||"").trim().toLowerCase(),p=String(c.Phone||"").replace(/\D/g,"").replace(/^(?:00)?216(?=\d{8}$)/,"");
+ if(e&&e!=="x@x.x")keys.push("e:"+e);
+ if(p.length>=8)keys.push("p:"+p);
+ }
+ return keys.filter(x=>x.length>2);
+}
+function duplicate4(rows,r,old){
+ const prev=new Set(old?keys4(old):[]),delta=keys4(r).filter(k=>!prev.has(k));
+ return delta.length&&rows.find(x=>x.ID!==r.ID&&keys4(x).some(k=>delta.includes(k)));
+}
+
+let trendType="All";
+function closed(r){return won(r)||r["Funnel Stage"]==="LOST"}
+function activeRecords(){return state.partners.filter(r=>r.ID&&(state.role!=="VP"||r.Owner===member))}
+function tunisTime(){return new Date().toLocaleTimeString("en-GB",{timeZone:"Africa/Tunis",hour:"2-digit",minute:"2-digit"})}
+function callbackAt(r){return due(r)?r["Next follow-up"]+" "+(profile(r).time||""):""}
+function queueRows(mode){
+ const rows=activeRecords(),work=rows.filter(r=>!closed(r)&&!blocked(r));
+ const list=({"All partners":rows,"Open deals":rows.filter(r=>funnel(r)&&!closed(r)),"Signed":rows.filter(won),"To contact":work.filter(r=>!funnel(r)),"Missing details":work.filter(r=>!r.Phone||!r.Email||r.Email==="x@x.x"),"No next step":work.filter(r=>funnel(r)&&!due(r)),"Unassigned":work.filter(r=>!r.Owner||!r.delegate&&state.role==="VP"),"Overdue":work.filter(isOverdue),"Today":work.filter(r=>due(r)&&r["Next follow-up"]===today()),"Paused":rows.filter(blocked)})[mode];
+ return (list||work.filter(r=>(!due(r)||r["Next follow-up"]<=today())&&(ownWork(r)||["Admin","LCP","Team leader"].includes(state.role)))).sort((a,b)=>(callbackAt(a)||"z").localeCompare(callbackAt(b)||"z")||["HIGH","MEDIUM","LOW"].indexOf(a.Priority)-["HIGH","MEDIUM","LOW"].indexOf(b.Priority));
+}
+function queueList(rows){
+ return rows.map(r=>`<div class="qrow"><button data-action="detail" data-id="${esc(r.ID)}"><strong>${esc(r.Name)}</strong><small>${esc([r.delegateName||r.Owner||"Unassigned",profile(r).heat,blocked(r)?"Do not contact":callbackAt(r)||stages[r["Funnel Stage"]]||"Target"].filter(Boolean).join(" · "))}</small></button>${ownWork(r)&&!blocked(r)&&!closed(r)?btn(r.Phone?"Cold call":r.Email&&r.Email!=="x@x.x"?"Email":"Details",r.Phone?"Cold call":r.Email&&r.Email!=="x@x.x"?"Email":"detail",r.ID):btn("View","detail",r.ID)}</div>`).join("")||'<p class="muted4">Nothing waiting here.</p>';
+}
+function chart4(){
+ const days=Array.from({length:7},(_,i)=>tunisDay.format(new Date(Date.now()-(6-i)*86400000)));
+ const counts=days.map(day=>state.activities.filter(e=>valid(e)&&Number.isFinite(Date.parse(e["Recorded at"]))&&tunisDay.format(new Date(e["Recorded at"]))===day&&(trendType==="All"||e.Type===trendType||trendType==="Meeting"&&e.Type.endsWith("Meeting"))).length);
+ const peak=Math.max(...counts,1);
+ return `<section class="panel4"><div class="line4"><h2>Outreach</h2><select aria-label="Activity type" onchange="trendType=this.value;render()">${options(["All","Cold call","Email","Meeting"],trendType)}</select></div><div class="total4">${counts.reduce((a,b)=>a+b,0)} <small>last 7 days</small></div><div class="bars4">${days.map((d,i)=>`<div><b style="height:${counts[i]*75/peak}%"><span>${counts[i]}</span></b><small>${new Date(d+"T12:00").toLocaleDateString("en",{weekday:"short"})}</small></div>`).join("")}</div></section>`;
+}
+function team4(){
+ if(["Admin","LCP"].includes(state.role))return state.targets.filter(t=>t.Department).map(t=>{
+ const rows=activeRecords().filter(r=>r.Department===t.Department),n=rows.filter(won).length,g=Number(t["Signed target"]),vp=t["Department owner"];
+ return `<button class="unit4" data-action="${vp?"reviewVP":state.role==="Admin"?"view":"goals"}" data-id="${esc(vp||6)}">${badgeArt(t.Department)}<span><strong>${esc(t.Department)}</strong><small>${esc(vp||"No VP assigned")} · ${rows.length} partners</small></span><span>${g?n+" / "+g+" signed":"Goal unset"}<i><em style="width:${g?Math.min(100,100*n/g):0}%"></em></i></span></button>`;
+ }).join("");
+ if(state.role==="Member"||state.permissions?.team===false)return state.team.tasks.filter(t=>t.status!=="Done").map(t=>btn(t.title+" · "+t.due,"manage",t.id)).join("")||"No pending tasks.";
+ return state.team.people.filter(m=>["Member","Team leader"].includes(m.role)).map(m=>`<div class="line4"><span>${esc(m.name)}<small>${esc(m.role)}</small></span><span>${activeRecords().filter(r=>r.delegate===m.id).length+" assigned · "+activeRecords().filter(r=>r.delegate===m.id&&isOverdue(r)).length+" late"}</span></div>`).join("")||"No teammates yet.";
+}
+function home4(){
+ const boss=["Admin","LCP"].includes(state.role),canReport=boss||state.role==="VP"&&state.permissions?.performance!==false;
+ const rows=activeRecords(),late=queueRows("Overdue").length,now=queueRows("Today").length;
+ const stats=(boss?["All partners","Open deals","Signed","Conversion"]:["To contact","Today","Overdue","Open deals"]).map((label,i)=>`<button data-action="${i===3&&boss?"report4":"queue4"}" data-id="${label}"><small>${label}</small><strong>${label==="Conversion"?rate(rows.filter(won).length,rows.filter(funnel).length):queueRows(label).length}</strong></button>`).join("");
+ const focus=`<section class="panel4"><div class="line4"><h2>${boss?"Needs attention":"Your next actions"}</h2>${btn("View all","queue4","Priority")}</div>${boss?["Overdue","No next step","Unassigned","Missing details","Paused"].map(k=>`<button class="issue4" data-action="queue4" data-id="${k}">${k}<b>${queueRows(k).length}  ›</b></button>`).join(""):queueList(queueRows("Priority").slice(0,4))}</section>`;
+ const chart=state.permissions?.activity===false?"":chart4();
+ const upcoming=state.activities.filter(e=>valid(e)&&e.meeting?.end>Date.now()).sort((a,b)=>a.meeting.start-b.meeting.start).slice(0,4);
+ const recent=state.activities.filter(valid).slice().sort((a,b)=>Date.parse(b["Recorded at"])-Date.parse(a["Recorded at"])).slice(0,5);
+ return `<div class="home4">${welcomeBanner(`${late} overdue · ${now} due today`,boss?(late?btn("Review overdue","queue4","Overdue"):btn("View pipeline","view",1)):btn("Start outreach","queue4","Priority"))}<div class="stats4">${stats}</div>
+ <div class="grid4">${boss?chart+focus:focus+chart}</div>
+ ${boss&&upcoming.length?'<section class="panel4"><h2>Upcoming meetings</h2>'+upcoming.map(e=>'<div class="entry4">'+esc(e.Partner)+' · '+esc(e.Actor)+'<small>'+esc(localMeetingTime(e.meeting))+'</small></div>').join("")+'</section>':""}
+ <div class="grid4"><section class="panel4"><div class="line4"><h2>${boss?"Departments":state.role==="Member"||state.permissions?.team===false?"My tasks":"Team workload"}</h2>${canReport?btn("Weekly report","report4"):state.permissions?.team!==false?btn("See all","view",5):""}</div>${team4()}</section>
+ <section class="panel4"><div class="line4"><h2>${boss?"Latest activity":"Upcoming meetings"}</h2>${boss?btn("Log","view",3):btn("Calendar","calendar")}</div>${boss?recent.map(e=>`<div class="entry4"><strong>${esc(e.Partner)} · ${esc(e.Type)}</strong><small>${esc(e.Actor||e["Responsible VP"])} · ${esc(date(e["Recorded at"]))}</small></div>`).join("")||"No activity yet.":myMeetings().slice(0,4).map(e=>btn(e.title+" · "+localMeetingTime(e),"calendar")).join("")||"No upcoming meetings."}</section></div></div>`;
+}
+
+function edit4(r){
+ const m=profile(r);
+ return `<details class="extraInfo"><summary>Decision-makers & preferences</summary><div class="fields">${field("who",m.who,"text","Primary contact")}${field("job",m.job,"text","Position")}${field("site",m.site,"url","Website")}${field("social",m.social,"url","LinkedIn")}${field("heat",m.heat,["","Cold","Warm","Hot"],"Temperature")}${field("interest",m.interest,"text","Interests · HR, sponsorship, CSR…")}${field("time",m.time,"time","Callback time · Tunis")}${field("pause4",blocked(r)?"Do not contact":"Allowed",["Allowed","Do not contact"],"Outreach")}${field("Rejection Reason",r["Rejection Reason"],"text","Reason lost")}</div><div id="more4">${m.contacts.map(person4).join("")}</div>${btn("Add another contact","person4")}</details>`;
+}
+function person4(c={}){
+ return `<fieldset class="fields">${["Name","Position","Phone","Email"].map(k=>field('secondary4'+k,c[k],k==="Email"?"email":"text",k)).join("")}${btn("Remove contact","remove4")}</fieldset>`;
+}
+function merge4(record,v){
+ if(v.Notes?.includes("[BCX4]"))throw Error("Remove the reserved [BCX4] marker from notes.");const contacts=[...document.querySelectorAll("#more4 fieldset")].map(group=>Object.fromEntries([...group.querySelectorAll("input")].map(el=>[el.name.slice(10),el.value.trim()]))).filter(c=>Object.values(c).some(Boolean));
+ for(const key of Object.keys(v))if(key.startsWith('secondary4'))delete v[key];const meta={contacts,notes:v.Notes||""};
+ for(const k of ["who","job","site","social","heat","interest","time"]){meta[k]=v[k];delete v[k]}
+ if(meta.time&&!v["Next follow-up"])throw Error("Choose a callback date.");
+ v.Notes=pack4(meta);
+ v.Status=v.pause4==="Do not contact"?"DO NOT CONTACT":blocked(record)?"ACTIVE":record.Status||"ACTIVE";
+ delete v.pause4;
+ const next={...record,...v};
+ if(next["Funnel Stage"]==="LOST"&&!next["Rejection Reason"]?.trim())throw Error("Add the reason lost in contact preferences.");
+ const match=duplicate4(state.partners,next,state.partners.find(x=>x.ID===record.ID));
+ if(match)throw Error("Already listed under "+match.Name+" · "+(match.Owner||"Unassigned"));
+ return next;
+}
+function kit4(r){
+ const m=profile(r),ok=ownWork(r)&&!blocked(r);
+ const link=(url,title)=>/^https?:\/\//i.test(url)?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${title}</a>`:"";
+ const contacts=[{Name:m.who,Position:m.job,Phone:r.Phone,Email:r.Email},...m.contacts];
+ return `<div class="kit4"><p>${esc([blocked(r)?"DO NOT CONTACT":"",m.heat,m.interest,callbackAt(r),r["Rejection Reason"]].filter(Boolean).join(" · "))}</p>${link(m.site,"Website")}${link(m.social,"LinkedIn")}${contacts.map((c,i)=>{
+ let n=(c.Phone||"").replace(/\D/g,"").replace(/^00/,"");if(n.length===8)n="216"+n;
+ return `<p><b>${esc([c.Name,c.Position].filter(Boolean).join(" · ")||(i?"Additional contact":"Primary contact"))}</b><br>${esc([c.Phone,c.Email].filter(Boolean).join(" · "))}</p>${ok&&n.length>=8?link("https://wa.me/"+n+"?text="+encodeURIComponent("Bonjour "+(c.Name||"")+", je suis "+member+" d’AIESEC à Thyna. Seriez-vous disponible pour discuter d’un partenariat avec "+r.Name+" ?"),"WhatsApp"):""}${ok&&i?btn("Call","call4",r.ID+"|"+i)+btn("Email","mail4",r.ID+"|"+i):""}`;
+ }).join("")}${ok?'<details><summary>Call guide · FR / EN</summary><p>Bonjour, je suis '+esc(member)+' d’AIESEC à Thyna. Qui gère vos partenariats ? Puis-je vous poser deux questions sur vos priorités ?\n\nWhat are your hiring or community goals this term? Could we book 15 minutes to explore a fit?\n\nBusy → Ask for a callback time.\nNo budget → Ask whether an in-kind partnership fits.\nNo further calls → Mark Do not contact.</p></details>'+btn("Do not contact","stop4",r.ID):""}</div>`;
+}
+function compose4(r){
+ const f=$("form").elements,key="draft4:"+JSON.stringify([state.team.self,r.ID,r.Email]);
+ const draft=JSON.parse(sessionStorage.getItem(key)||"null");
+ if(draft){f.output.value=draft.body;f.subject.value=draft.subject}
+ const save=()=>sessionStorage.setItem(key,JSON.stringify({body:f.output.value,subject:f.subject.value}));
+ f.output.oninput=f.subject.oninput=save;
+ const topic=r.Department==="iGT"?["recrutement international","international recruitment"]:r.Department==="iGV"?["projets de volontariat","volunteering projects"]:["partenariats et événements","partnerships and events"];
+ const greet=r.contact4||profile(r).who||"";
+ f.output.closest("label").insertAdjacentHTML("beforebegin",field("template4","",["","Introduction · FR","Introduction · EN","Follow-up · FR","Follow-up · EN"],"Replace message with template")+`<label>Department PDF<select name="doc4"><option value="">None / upload below</option>${(state.library||[]).map(d=>`<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("")}</select></label><small>Draft saved in this tab. Attachments must be reselected.</small>`);
+ f.template4.onchange=()=>{
+ const n=f.template4.selectedIndex;if(!n)return;
+ const follow=n>2,en=n%2===0;
+ f.subject.value="AIESEC × "+r.Name+" | "+topic[en?1:0];
+ f.output.value=(en?`Hello ${greet},\n\n${follow?"I’m following up on our conversation":"I’m reaching out"} about ${topic[1]} at ${r.Name}. Would you have 15 minutes this week to explore a collaboration with AIESEC in Thyna?\n\nBest regards,`:`Bonjour ${greet},\n\n${follow?"Je reviens vers vous":"Je vous contacte"} au sujet de vos besoins en matière de ${topic[0]} chez ${r.Name}. Seriez-vous disponible cette semaine pour un échange de 15 minutes avec AIESEC à Thyna ?\n\nBien cordialement,`)+"\n"+member;save();
+ };
+ return key;
+}
+function report4(){
+ const rows=activeRecords(),log=state.activities.filter(valid),week=log.filter(e=>Date.parse(e["Recorded at"])>=Date.now()-604800000);
+ const calls=log.filter(e=>e.Type==="Cold call");
+ const connects=calls.filter(e=>["Connected","Interested","Meeting booked","Declined","Proposal requested","Proposal sent","Negotiation started","Completed"].includes(e.Outcome));
+ const meetings=log.filter(e=>e.Type.endsWith("Meeting")&&e.Outcome==="Completed");
+ const proposals=new Set(log.filter(e=>e.Outcome==="Proposal sent"||e.proposal4).map(e=>e["Partner ID"]));
+ const touched=rows.filter(funnel),signed=rows.filter(won);
+ const active=state.team.people.filter(m=>!m.disabled&&["Team leader","Member"].includes(m.role));
+ const result=[["Last 7 days",week.length+" actions"],["Targets attempted",rate(touched.length,rows.length)],["Connected / calls",rate(connects.length,calls.length)],["Bookings / connected calls",rate(connects.filter(e=>e.Outcome==="Meeting booked").length,connects.length)],["Meetings completed",meetings.length],["Met partners with proposal",rate(new Set(meetings.filter(e=>proposals.has(e["Partner ID"])).map(e=>e["Partner ID"])).size,new Set(meetings.map(e=>e["Partner ID"])).size)],["Proposals converted",rate(signed.filter(r=>proposals.has(r.ID)).length,proposals.size)],["Target achieved",rate(signed.length,state.targets.reduce((a,t)=>a+Number(t["Signed target"]||0),0))]];
+ const durations=[],dueDates=[];
+ for(const r of rows){
+ const seq=log.filter(e=>e["Partner ID"]===r.ID).sort((a,b)=>Date.parse(a["Recorded at"])-Date.parse(b["Recorded at"]));
+ const end=state.history4?.find(h=>h.partner===r.ID&&h.text.endsWith("→ CONTRACT_SIGNED"));
+ if(end&&signed.includes(r)&&seq.length)durations.push(Math.max(0,Date.parse(end.at)-Date.parse(seq[0]["Recorded at"]))/86400000);
+ seq.forEach((e,i)=>{const d=e["Next follow-up"];if(d&&d<today())dueDates.push(!!seq[i+1]&&tunisDay.format(new Date(seq[i+1]["Recorded at"]))<=d)});
+ }
+ result.push(["On-time next touches",rate(dueDates.filter(Boolean).length,dueDates.length)],["Mean days to sign",durations.length?(durations.reduce((a,b)=>a+b,0)/durations.length).toFixed(1):"—"]);
+ for(const t of state.targets){
+ const count=days=>log.filter(e=>rows.some(r=>r.ID===e["Partner ID"]&&r.Department===t.Department)&&Date.parse(e["Recorded at"])>=Date.now()-(days+7)*86400000&&Date.parse(e["Recorded at"])<=Date.now()-days*86400000).length;
+ result.push([t.Department+" · actions this week / prior 7d",count(0)+" / "+count(7)]);
+ }
+ for(const m of active){
+ const assigned=rows.filter(r=>r.delegate===m.id);
+ result.push([m.name,week.filter(e=>e.actorId===m.id).length+" actions in 7d · "+assigned.filter(isOverdue).length+" late · "+assigned.filter(r=>!funnel(r)).length+" untouched"]);
+ }
+ modal("Weekly report",'<p>Ratios use all available history. A dash means insufficient data. Signing times use tracked stage changes.</p>'+result.map(([a,b])=>`<div class="entry4 line4"><span>${esc(a)}</span><strong>${esc(b)}</strong></div>`).join("")+btn("Download CSV","csv4")+'<h3>Change history</h3>'+[...(state.history4||[])].reverse().map(h=>`<p>${esc(date(h.at))} · ${esc(h.by)} · ${esc(rows.find(r=>r.ID===h.partner)?.Name||"Partner")} · ${esc(h.text)}</p>`).join(""));
+ document.querySelector('[data-action="csv4"]').onclick=()=>{
+ const a=document.createElement("a");a.download="BcX-"+today()+".csv";a.href=URL.createObjectURL(new Blob([result.map(line=>line.map(v=>'"'+String(v).replace(/^[\s]*[=+@-]/,"'$&").replaceAll('"','""')+'"').join(",")).join("\r\n")],{type:"text/csv"}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+ };
+}
+
+function dock4(tabs){
+ const dock=$("dock4");
+ dock.innerHTML=[7,0,1,2].filter(i=>tabs.includes(i)).map(i=>`<button data-action="view" data-id="${i}" class="${view===i?"active":""}">${icon(views[i])}<span>${["Targets","Funnel","Due","","","","","Home"][i]}</span></button>`).join("")+`<button data-action="more4">${icon("Members")}<span>More</span></button>`;
+ dock.dataset.tabs=tabs.join(",");
+}
+function extraActions4(){
+ return `<div class="kit4">${state.role==="VP"?btn("Proposals","library4")+(state.permissions?.team===false?"":btn("Bulk assign","batch4")):""}${["Admin","VP"].includes(state.role)?btn("Import CSV / Excel","import4"):""}${btn("Paused","queue4","Paused")}</div>`;
+}
+function proposal4(){
+ modal("Department proposals",`<p>Publish a PDF for your team to attach. Max 25 MB.</p>${(state.library||[]).map(d=>`<div class="line4">${esc(d.name)}${btn("Remove","delDoc4",d.id)}</div>`).join("")}${pdfInput()}`,async()=>{
+ const f=$("partnerPdf").files[0];if(!f)throw Error("Choose a PDF.");
+ state.library=await remote("library4",{pdf:await uploadPdf(f)});
+ },"Publish PDF");setupPdf();
+}
+async function batch4(rows,run){
+ if(!rows.length)throw Error("Choose at least one target.");
+ let done=0;
+ for(const row of rows){
+ $("error").textContent=`Saving ${done+1} of ${rows.length}…`;
+ try{await run(row);done++}catch(err){return ()=>modal("Stopped after "+done+" saves",`<p>${esc(row.Name)} · ${esc(err.message)}</p><p>Refresh before continuing. Earlier confirmed changes were kept.</p>`)}
+ }
+ return ()=>$("notice").textContent=done+" targets updated.";
+}
+function assign4(){
+ const people=state.team.people.filter(m=>!m.disabled&&m.vp===state.team.self);
+ modal("Bulk assignment",`<label>Assign to<select required name="person"><option value="">Choose teammate</option>${people.map(p=>`<option value="${esc(p.id)}">${esc(p.name)} · ${esc(p.role)}</option>`).join("")}</select></label>${activeRecords().filter(r=>!funnel(r)&&!blocked(r)).map(r=>`<label class="entry4"><input type="checkbox" style="width:auto" value="${esc(r.ID)}"> ${esc(r.Name)} · ${esc(r.delegateName||"Unassigned")}</label>`).join("")}`,v=>batch4([...$("form").querySelectorAll("input:checked")].map(el=>state.partners.find(r=>r.ID===el.value)),r=>saveDelegate(r,v.person)),"Assign selected");
+}
+async function import4(file){
+ if(!file||file.size>2000000)throw Error("Choose a CSV or XLSX up to 2 MB.");
+ if(!window.sheets4)await new Promise((resolve,reject)=>{const el=document.createElement("script");el.src="/sheets4.js";el.onload=resolve;el.onerror=()=>reject(Error("Cannot load importer."));document.head.append(el)});
+ const parsed=/\.xlsx$/i.test(file.name)?{data:await sheets4.read(file)}:sheets4.papa.parse(await file.text(),{skipEmptyLines:"greedy"});
+ if(parsed.errors?.some(e=>e.type==="Quotes"))throw Error("Invalid CSV quoting.");
+ const [header,...data]=parsed.data;
+ if(!header||data.length>500)throw Error("Use headers and up to 500 rows per batch.");
+ const keys=header.map(h=>String(h).trim().toLowerCase());
+ const rows=[],reasons=[];
+ for(const [i,values] of data.entries()){
+ const row={ID:crypto.randomUUID(),Status:"ACTIVE","Funnel Stage":"LEAD",Priority:"MEDIUM",Owner:state.role==="VP"?member:""};
+ for(const k of ["Name","Phone","Email","City","Field","Department"])row[k]=String(values[keys.indexOf(k.toLowerCase())]??"").trim();
+ if(state.role==="VP")row.Department=welcomeIdentity().unit;
+ const err=!row.Name?"Missing Name":row.Department&&!baseTargets.some(t=>t.Department===row.Department)?"Unknown department":row.Email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.Email)?"Invalid email":Object.values(row).some(v=>/^[=@-]/.test(v))?"Invalid value":duplicate4([...state.partners,...rows],row)?"Duplicate":"";
+ if(err)reasons.push("Row "+(i+2)+" · "+err);else rows.push(row);
+ }
+ return ()=>modal(`Preview · ${rows.length} new targets`,`<p>${reasons.length} excluded. ${state.role==="VP"?"Assigned to you.":"Unassigned until you choose a VP."}</p><details><summary>Excluded rows</summary>${reasons.map(esc).join("<br>")}</details>`+rows.map(r=>`<p>${esc([r.Name,r.Department,r.Email,r.Phone].join(" · "))}</p>`).join(""),rows.length?()=>batch4(rows,r=>saveRecord("partners",null,r)):null,"Import targets");
+}
+function alerts4(){
+ if(!live||document.hidden||state.role==="Viewer"||$("dialog").open)return;
+ const dueNow=activeRecords().filter(r=>!blocked(r)&&due(r)&&r["Next follow-up"]===today()&&profile(r).time&&profile(r).time<=tunisTime()&&ownWork(r));
+ const first=dueNow.find(r=>!sessionStorage.getItem("alert4:"+state.team.self+r.ID+callbackAt(r)));
+ if(first){
+ sessionStorage.setItem("alert4:"+state.team.self+first.ID+callbackAt(first),"1");
+ $("notice").innerHTML="Callback due · "+btn(first.Name,"detail",first.ID);
+ }
+}
+setInterval(alerts4,30000);
+
 function reviewVP(name){
  const vp=state.team.people.find(p=>p.name===name);
  const rows=state.partners.filter(r=>r.Owner===name);
@@ -658,6 +793,7 @@ function render(){
  document.body.classList.toggle("locked",locked);
  if(locked){$("orbit").innerHTML=mascot();initGoogle()}else{$("orbit").replaceChildren();$("recovery").open=false}
  $("connection").innerHTML=live?`<b class="avatar">${initials(member)}</b><span>${esc(member)}<small>${esc(profileTitle())}</small></span>`:"Offline";
+ if(locked||state.role==="Viewer")$("dock4").replaceChildren();
  if(locked){
    $("content").replaceChildren();
    document.querySelector("nav").replaceChildren();
@@ -670,6 +806,7 @@ function render(){
  if(state.role==="Viewer")return viewerPage();
  const tabs=fieldTeam()?[0,1,2,3,5]:state.role==="Admin"?[7,4,0,1,2,3,5,6]:state.role==="LCP"?[7,4,0,1,2,3,5]:state.role==="VP"?[0,1,2,...(state.permissions?.activity===false?[]:[3]),...(state.permissions?.performance===false?[]:[4]),...(state.permissions?.team===false?[]:[5])]:[0,1,2,3,4];
  if(live&&!tabs.includes(7))tabs.unshift(7);
+ dock4(tabs);
  if(!tabs.includes(view)){view=tabs[0];$("crumb").textContent=views[view];}
  document.querySelector("nav").innerHTML=tabs.map(i=>(i===0?'<small>Pipeline</small>':i===5&&tabs.length>1?'<small>Team</small>':"")+btn(fieldTeam()&&i===0?"My targets":state.role==="Member"&&i===5?"My tasks":views[i],"view",i,view===i?"active":"")).join("");
  if(compact()){
@@ -678,7 +815,7 @@ function render(){
  }
  $("content").dataset.view=view;
  $("syncStatus").textContent=live?state.role==="Admin"?"Google Sheets connected":"": "Device only";
- if(view===7){$("content").innerHTML=(["Admin","LCP"].includes(state.role)?overview():welcomePage());document.querySelector(".dayHero")?.insertAdjacentHTML("afterend",shortcuts());return;}
+ if(view===7){$("content").innerHTML=home4();return;}
  if(view>=5){
    const title=view===6?"Users":state.role==="Member"?"My tasks":state.role==="Team leader"?"My team":"Members";
    $("content").innerHTML=`<div class="head"><div><p class="kicker">${view===6?"Administration":"Team workspace"}</p><h1>${title}</h1></div>${state.role==="Admin"?'<div class="buttons">'+(view===6?btn("Add VP or LCP","newOfficer")+btn("Add read-only VP","viewer"):"")+btn("Add team member","createMember","","primary")+"</div>":state.role==="VP"&&state.permissions?.team?btn("Add leader or member","createMember","","primary"):""}</div>${view===6?userPage():teamPage()}`;
@@ -689,7 +826,7 @@ function render(){
  const tabData=[["Target list",targets.length],["In the funnel",rows.length-targets.length],["Follow-ups",rows.filter(due).length],["Signed",signed]];
  const strip=tabData.map(([name,count],i)=>`<button data-action="metric" data-id="${i}" class="${i===(view===1&&stage==="CONTRACT_SIGNED"?3:view===3?-1:view)?"selectedMetric":""}">${icon(i===1?"Sales funnel":name)}<span>${name}</span><b>${count}</b></button>`).join("");
  $("content").innerHTML=`<div class="head"><div><h1>${headings[view]}</h1><p>${esc(label)}</p></div>${fieldTeam()?"":state.role==="Admin"?view===4?btn("Edit goals","goals","","primary"):view===0?'<div class="buttons">'+btn("Unassigned","unassigned")+btn("Add target","add","","primary")+"</div>":view===2?btn("Overdue","late"):view===1?btn("Open deals","openDeals"):"":btn("Add target","add","","primary")}</div>
- ${view===0&&live&&state.role!=="LCP"?'<p class="guide">'+(fieldTeam()?(state.role==="Team leader"?"Assign a teammate or open a partner to record your own outreach.":"Choose Cold call to log an outcome or Email to send a message.")+" After the first contact, open Sales funnel to follow up.":"Choose a responsible VP first. Use Assign to member to hand outreach to a team leader or member.")+'</p>':""}
+ ${view===0?extraActions4():""}${view===0&&live&&state.role!=="LCP"?'<p class="guide">'+(fieldTeam()?(state.role==="Team leader"?"Assign a teammate or open a partner to record your own outreach.":"Choose Cold call to log an outcome or Email to send a message.")+" After the first contact, open Sales funnel to follow up.":"Choose a responsible VP first. Use Assign to member to hand outreach to a team leader or member.")+'</p>':""}
  ${view===4?performance():view===3?activityList():directory()+'<details class="extraInfo"><summary>Pipeline summary</summary><div class="snapshot">'+summaryPanel(rows)+'<div class="metricstrip">'+strip+'</div></div></details>'}`;
 
 }
@@ -698,12 +835,12 @@ function edit(r,assignOnly=false,resume=""){
  const entries={Field:["","Languages","Marketing","IT","Healthcare","Finance","Business","Environmental","Others","Architecture","Travel","Insurance","coworking space","training space"],Owner:["",...vpNames()],Department:["",...baseTargets.map(t=>t.Department)],Priority:["","LOW","MEDIUM","HIGH"],"Funnel Stage":Object.keys(stages).slice(1),"Next follow-up":"date",Notes:"area","Pain Points":"area"};
  if(state.role==="VP"&&state.permissions){entries.Owner=[member];entries.Department=[welcomeIdentity().unit]}
  if(state.role==="Admin")entries["Funnel Stage"]=Object.keys(stages);
- const names=assignOnly?["Owner","Department"]:["Name","Owner","Department","Priority","Phone","Email","City","Field","Next follow-up",...(r&&(funnel(r)||state.role==="Admin")?["Funnel Stage"]:[]),"Pain Points","Notes",...(state.role==="Admin"?["Proposed Solution","Location","AIESEC History","Products/Services","Goals/Motivations","Rejection Reason"]:[])];
- const controls=names.map(h=>field(h,record[h],entries[h]||"text",({Name:"Partner name",Owner:"Responsible VP",City:"Region / city",Field:"Sector",Phone:"Phone number","Funnel Stage":"Sales stage"})[h]||h,h==="Name"||(h==="Owner"&&Boolean(resume))));
- modal(assignOnly?(resume?resume+" · Assign a VP":"Assign "+r.Name):r?"Edit partner":"Add target",'<div class="fields">'+controls.slice(0,9).join('')+'</div>'+(controls.length>9?'<details class="extraInfo" '+(r?'open':'')+'><summary>More details and notes</summary><div class="fields">'+controls.slice(9).join('')+'</div></details>':''),async values=>{
+ const names=assignOnly?["Owner","Department"]:["Name","Owner","Department","Priority","Phone","Email","City","Field","Next follow-up",...(r&&(funnel(r)||state.role==="Admin")?["Funnel Stage"]:[]),"Pain Points","Notes",...(state.role==="Admin"?["Proposed Solution","Location","AIESEC History","Products/Services","Goals/Motivations"]:[])];
+ const controls=names.map(h=>field(h,h==="Notes"?profile(record).notes:record[h],entries[h]||"text",({Name:"Partner name",Owner:"Responsible VP",City:"Region / city",Field:"Sector",Phone:"Phone number","Funnel Stage":"Sales stage"})[h]||h,h==="Name"||(h==="Owner"&&Boolean(resume))));
+ modal(assignOnly?(resume?resume+" · Assign a VP":"Assign "+r.Name):r?"Edit partner":"Add target",'<div class="fields">'+controls.slice(0,9).join('')+'</div>'+(controls.length>9?'<details class="extraInfo" '+(r?'open':'')+'><summary>More details and notes</summary><div class="fields">'+controls.slice(9).join('')+'</div></details>':'')+(assignOnly?'':edit4(record)),async values=>{
    if(values["Funnel Stage"]==="LEAD"&&r&&events(r).some(valid))throw Error("Recorded outreach keeps this partner in the funnel.");
    if(!assignOnly&&!values.Name.trim())throw Error("Enter the partner name.");
-   await saveRecord("partners",r,{...record,...values});if(!r)switchView(0);
+   await saveRecord("partners",r,assignOnly?{...record,...values}:merge4(record,values));if(!r)switchView(0);
    if(resume&&values.Owner)return ()=>outreach(state.partners.find(x=>x.ID===r.ID),resume);
   },assignOnly?"Assign VP":r?"Save partner":"Add target");
 }
@@ -712,17 +849,17 @@ function detail(r){
  const log=events(r);
  const stageName=funnel(r)?(stages[r["Funnel Stage"]]&&r["Funnel Stage"]!=="LEAD"?stages[r["Funnel Stage"]]:"Contacted"):"Target";
  const fields=HEADERS.filter(k=>r[k]&&!["ID","Name","Org ID","Owner","Department","Phone","Email","City","Funnel Stage","Next follow-up","Field"].includes(k));
- const extra=fields.length?`<details class="partnerExtra"><summary>Partner details · ${fields.length}</summary><dl>${fields.map(k=>`<div><dt>${esc(k)}</dt><dd>${esc(r[k])}</dd></div>`).join("")}</dl></details>`:"";
+ const extra=fields.length?`<details class="partnerExtra"><summary>Partner details · ${fields.length}</summary><dl>${fields.map(k=>`<div><dt>${esc(k)}</dt><dd>${esc(k==="Notes"?profile(r).notes:r[k])}</dd></div>`).join("")}</dl></details>`:"";
  const actions=actionButtons(r,false);
  const manage=(funnel(r)?stageButton(r):"")+(canEdit?btn("Edit partner","edit",r.ID)+btn(r.Owner?"Change VP":"Assign VP","assign",r.ID):"")+(mayDelegate(r)?assignmentControl(r):"");
  const info=(glyph,label,text)=>`<div>${icon(glyph)}<div><dt>${label}</dt><dd>${esc(text||"Not added")}</dd></div></div>`;
  const email=/^x@x[.]x$/i.test((r.Email||"").trim())?"":r.Email;
  const meta=[r.Department,r.Field,r.City].filter(Boolean).join(" · ");
  modal(r.Name,`<div class="partnerProfile">
- ${actions?`<div class="partnerActions">${actions}${ownWork(r)?btn("Schedule meeting","schedule",r.ID)+btn("Log meeting","Meeting",r.ID)+btn("Follow-up","Follow-up",r.ID):""}</div>`:""}
+ ${actions?`<div class="partnerActions">${actions}${ownWork(r)&&!blocked(r)?btn("Schedule meeting","schedule",r.ID)+btn("Log meeting","Meeting",r.ID)+btn("Follow-up","Follow-up",r.ID):""}</div>`:""}
  <div class="partnerColumns"><section class="partnerSummary">
  <h3>Contact details</h3><dl>${info("Cold call","Phone",r.Phone)}${info("Email","Email",email)}${info("Follow-ups","Next follow-up",r["Next follow-up"]?(isOverdue(r)?"Overdue · ":"")+r["Next follow-up"]:"Not scheduled")}</dl>
- <h3>Ownership</h3><dl>${info("Users","Responsible VP",r.Owner||"Unassigned")}${info("Members","Assigned teammate",r.delegateName||"Unassigned")}</dl>
+ ${kit4(r)}<h3>Ownership</h3><dl>${info("Users","Responsible VP",r.Owner||"Unassigned")}${info("Members","Assigned teammate",r.delegateName||"Unassigned")}</dl>
  ${manage?`<div class="buttons">${manage}</div>`:""}${extra}</section>
  <section class="partnerLog"><h3>Activity history <span>${log.length}</span></h3>${log.length?timeline(log):`<div class="noTouches">${icon("Activity log")}<strong>No outreach yet</strong><small>Calls, emails and meetings will appear here.</small></div>`}</section></div></div>`);
  const title=$("form").querySelector(".modalhead h2");
@@ -791,12 +928,14 @@ function connectMailbox(r){
  modal("Connect your Gmail",'<p>Send from <strong>'+esc(state.senderEmail)+'</strong>. Partner replies go straight to your inbox.</p><p class="guide">Allow BcX Connect to send email. We won’t ask to read your inbox. You’ll review the message before sending.</p>',async()=>{
    if(!state.mailClientId)throw Error("Reload the dashboard to connect Gmail.");
    const key="mail-"+crypto.randomUUID();
-   sessionStorage.setItem("bcx.mail",JSON.stringify({key,partner:r.ID,email:state.senderEmail}));
+   sessionStorage.setItem("bcx.mail",JSON.stringify({key,partner:r.ID,to:r.Email,email:state.senderEmail}));
    const query=new URLSearchParams({client_id:state.mailClientId,redirect_uri:location.origin+"/",response_type:"token",state:key,login_hint:state.senderEmail,hd:"aiesec.net",scope:"openid email https://www.googleapis.com/auth/gmail.send"});
    location.assign("https://accounts.google.com/o/oauth2/v2/auth?"+query);
  },"Connect Gmail");
 }
 function outreach(r,type,schedule=false){
+ if(blocked(r))throw Error("Partner marked do not contact.");
+ let draftKey;
  if(!r.Owner)return edit(r,true,type);
  if(!ownWork(r))throw Error("Only the assigned teammate or responsible VP can log outreach.");
  const email=type==="Email",id=crypto.randomUUID(),phone=(r.Phone||"").replace(/[^+\d]/g,"");
@@ -804,8 +943,8 @@ function outreach(r,type,schedule=false){
  const info=`<p>${esc(r.Name)} · ${esc(live?member:r.Owner)} · ${esc(date(new Date().toISOString()))}</p>`;
  if(email&&(!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(r.Email?.trim()||"")||/^x@x\.x$/i.test(r.Email.trim())))return modal("Verify recipient",info+'<p class="msg">Add a valid partner email before sending.</p>'+(fieldTeam()?"<p>Ask your VP to correct the address.</p>":btn("Edit partner","edit",r.ID)));
  if(email&&live&&(!gmail||gmail.email!==state.senderEmail||gmail.until<Date.now()))return connectMailbox(r);
- const form=email?`<p>To ${esc(r.Email)}</p>${live?'<p class="guide">From '+esc(state.senderEmail)+' · Replies go directly to you.</p>':""}${live?"":'<p class="msg">Preview only. Sign in to send and save the email to the team log.</p>'}<div class="fields">${field("subject","AIESEC à Thyna × "+r.Name+" | Proposition de partenariat","text","Subject",true)}${field("nextDate","","date","Next follow-up")}${field("output",message,"area","Message",true)}${pdfInput()}<label class="wide proposalFlag"><input type="checkbox" name="proposal" value="yes"> This email sends a proposal · Move to Proposal after sending</label></div>`:`<p class="sub">${phone?'<a href="tel:'+phone+'">Dial '+esc(r.Phone)+'</a>':"Phone unavailable"}</p><div class="fields">${type==="Meeting"?field("meetingType","",["","Virtual Meeting","Physical Meeting"],"Meeting format",true):""}${field("outcome",schedule?"Meeting booked":"",["","Interested","No answer","Call back","Meeting booked","Proposal requested","Proposal sent","Negotiation started","Declined","Wrong number","Completed"],"Outcome",true)}${field("nextDate","","date","Next follow-up")}${field("output","","area","Output / conversation notes",true)}${field("proof","","url","Document or proof link")}${planningFields()}</div>`;
- modal(schedule?"Schedule meeting":type,info+form,email&&!live?null:async values=>{
+ const form=email?`<p>To ${esc(r.Email)}</p>${live?'<p class="guide">From '+esc(state.senderEmail)+' · Replies go directly to you.</p>':""}${live?"":'<p class="msg">Preview only. Sign in to send and save the email to the team log.</p>'}<div class="fields">${field("subject","AIESEC à Thyna × "+r.Name+" | Proposition de partenariat","text","Subject",true)}${field("nextDate","","date","Next follow-up")}${field("output",message,"area","Message",true)}${pdfInput()}<label class="wide proposalFlag"><input type="checkbox" name="proposal" value="yes"> This email sends a proposal · Move to Proposal after sending</label></div>`:`<p class="sub">${phone?'<a href="tel:'+phone+'">Dial '+esc(r.Phone)+'</a>':"Phone unavailable"}</p><div class="fields">${type==="Meeting"?field("meetingType","",["","Virtual Meeting","Physical Meeting"],"Meeting format",true):""}${field("outcome",schedule?"Meeting booked":"",["","Connected","Interested","No answer","Call back","Meeting booked","Proposal requested","Proposal sent","Negotiation started","Declined","Wrong number","Completed"],"Outcome",true)}${field("nextDate","","date","Next follow-up")}${field("output","","area","Output / conversation notes",true)}${field("proof","","url","Document or proof link")}${planningFields()}</div>`;
+ modal(schedule?"Schedule meeting":type,info+form+field("time","","time","Callback time · Tunis"),email&&!live?null:async values=>{
   if(schedule&&!values.output.trim())values.output=values.meetingType;
   if(!values.output.trim())throw Error("Add the message or outcome notes.");
   const planned=!email&&values.outcome==="Meeting booked";
@@ -813,14 +952,17 @@ function outreach(r,type,schedule=false){
    CalendarKit.schedule(values.when,values.duration,values.place);
    values.nextDate=values.nextDate||values.when.slice(0,10);
   }
-  const attachment=email?await uploadPdf($("partnerPdf").files[0]):undefined;
-  const saved=await contact({...values,gmailToken:email?gmail?.token:undefined,attachment,type:values.meetingType||type,id,partnerId:r.ID,owner:r.Owner,to:(r.Email||"").trim()}).catch(err=>{if(email&&/connect Gmail/i.test(err.message))gmail=null;throw err});switchView(1);
+  if(values.time&&!values.nextDate)throw Error("Choose a callback date.");
+  if(values.doc4&&$("partnerPdf").files.length)throw Error("Select one PDF source.");
+  if(r.contact4&&!email)values.output=r.contact4+" · "+values.output;
+  const attachment=email?(values.doc4?{library:values.doc4}:await uploadPdf($("partnerPdf").files[0])):undefined;
+  const saved=await contact({...values,gmailToken:email?gmail?.token:undefined,attachment,type:values.meetingType||type,id,partnerId:r.ID,owner:r.Owner,to:(r.Email||"").trim()}).catch(err=>{if(email&&/connect Gmail/i.test(err.message))gmail=null;throw err});if(draftKey)sessionStorage.removeItem(draftKey);switchView(1);
   if(saved?.stageWarning||saved?.meeting)return ()=>{
    if(saved.meeting)calendarPanel(saved.eventId);
    if(saved.stageWarning)$("notice").textContent="Outreach saved. Stage update unconfirmed. Refresh and check the stage before changing it manually.";
   };
  },email?"Send email":"Log "+type.toLowerCase());
- if(email)setupPdf();
+ if(email){setupPdf();draftKey=compose4(r)}
  if(compact()&&!schedule&&["Cold call","Follow-up"].includes(type))callShortcuts();
  if(schedule){
   const f=$("form").elements;
@@ -944,7 +1086,7 @@ async function openWorkspace(){
    switchView(7);
    if(mail){
      const partner=state.partners?.find(x=>x.ID===resume?.partner);
-     if(gmail&&state.senderEmail===gmail.email&&partner&&ownWork(partner))outreach(partner,"Email");
+     if(gmail&&state.senderEmail===gmail.email&&partner&&ownWork(partner)){const c=profile(partner).contacts.find(c=>c.Email===resume.to);if(resume.to===partner.Email||c)outreach(c?{...partner,Email:c.Email,contact4:c.Name}:partner,"Email");else detail(partner);}
      else modal("Email","<p>No message sent. Open the partner and choose Email to continue with your AIESEC account.</p>");
    }
    if(next.refreshPending){
@@ -1048,7 +1190,7 @@ document.addEventListener("click",async e=>{
  case "pan":document.querySelector(".board").scrollBy({left:Number(id)*(document.querySelector(".lane").offsetWidth+12),behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});break;
  case "layout":layout=id;page=0;render();break;
  case "homeList":switchView(+id);if(state.role==="VP"){owner=member;render();}window.scrollTo(0,0);break;
- case "view":switchView(+id);window.scrollTo(0,0);break;
+ case "view":$("dialog").close();switchView(+id);window.scrollTo(0,0);break;
  case "metric":
    if(id==="3"){switchView(1);stage="CONTRACT_SIGNED";render();}
    else switchView(+id);
@@ -1067,6 +1209,20 @@ document.addEventListener("click",async e=>{
  case "prev":page--;render();break;
  case "setStage":setDealStage(r);break;
  case "detail":detail(r);break;
+ case "queue4":modal(id==="Priority"?"Outreach queue":id,queueList(queueRows(id)));break;
+ case "more4":modal("Workspace",'<div class="kit4">'+$("dock4").dataset.tabs.split(",").map(i=>btn(views[i],"jump",i)).join("")+"</div>");break;
+ case "person4":$("more4").insertAdjacentHTML("beforeend",person4());break;
+ case "remove4":b.closest("fieldset").remove();break;
+ case "call4":case "mail4":{
+ const [rid,index]=id.split("|"),row=state.partners.find(x=>x.ID===rid),c=profile(row).contacts[index-1];
+ outreach({...row,Email:c.Email,Phone:c.Phone,contact4:c.Name||c.Phone},action==="mail4"?"Email":"Cold call");break;}
+ case "stop4":modal("Stop outreach?",'<p>Pause calls, emails and follow-ups for '+esc(r.Name)+' across the team.</p>',async()=>{await remote("stop4",{partnerId:r.ID});r.Status="DO NOT CONTACT";state={...state,partners:state.partners.map(p=>p.ID===r.ID?r:p)}},"Do not contact");break;
+ case "library4":proposal4();break;
+ case "delDoc4":modal("Remove proposal?","This removes the shared PDF from your team library.",async()=>{state.library=await remote("library4",{remove:id})},"Remove");break;
+ case "report4":report4();break;
+ case "batch4":assign4();break;
+ case "import4":modal("Import targets",'<p>CSV or XLSX, first sheet. Include a Name column. Optional columns are Phone, Email, Department, City and Field. Keep phone numbers as text.</p><input id="batchFile" type="file" accept=".csv,.xlsx" required>',()=>import4($("batchFile").files[0]),"Preview rows");break;
+ case "csv4":break;
  case "add":edit();break;
  case "edit":edit(r);break;
  case "assign":edit(r,true);break;
@@ -1084,7 +1240,7 @@ document.addEventListener("click",async e=>{
  case "schedule":outreach(r,"Meeting",true);break;
  case "workspace":workspace();break;
  case "googleSetup":await googleSetup();break;
- case "logout":gmail=null;teamVP="";await remote("logout");window.google?.accounts?.id?.disableAutoSelect();$("googleButton").replaceChildren();$("googleAccess").hidden=true;member="";live=false;state=localState();$("dialog").close();switchView(0);initGoogle();break;
+ case "logout":for(const k of Object.keys(sessionStorage))if(k.startsWith("draft4:"))sessionStorage.removeItem(k);gmail=null;teamVP="";await remote("logout");window.google?.accounts?.id?.disableAutoSelect();$("googleButton").replaceChildren();$("googleAccess").hidden=true;member="";live=false;state=localState();$("dialog").close();switchView(0);initGoogle();break;
  case "goal":{
  const t=state.targets.find(x=>x.Department===id);
  modal(id+" · "+t["Department owner"],'<div class="fields">'+field("Signed target",t["Signed target"],"number")+'</div>',v=>saveRecord("targets",t,{...t,...v}));break;

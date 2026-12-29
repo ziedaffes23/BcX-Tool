@@ -1046,3 +1046,88 @@ body.locked #login{min-height:100dvh;display:grid;grid-template-columns:1fr;plac
 #partnerPdf::file-selector-button{padding:11px 16px;border:0;border-radius:12px;background:#ffe1d4;color:#201e28;font-weight:700;cursor:pointer;margin-right:12px}
 #pdfStatus{display:block;overflow-wrap:anywhere;color:#f6cfbb}
 #form #removePdf[hidden]{display:none}
+
+.home4{--edge:#ffffff14;--sub:#abb4c3;display:grid;gap:18px;max-width:1440px;margin:auto;color:#f8f9fc}
+#desk .home4 .dayHero{position:relative;overflow:hidden;min-height:215px;padding:26px 4%;border:1px solid var(--edge);border-radius:26px;background:radial-gradient(ellipse at 85% 110%,#a93735,transparent 44%),linear-gradient(115deg,#202532 40%,#3c2733);color:white}
+#desk .home4 .dayIntro :is(h1,b,p,small,.dayMessage){color:#fff}
+#desk .home4 .dayIntro h1{font-size:clamp(30px,3.1vw,48px);line-height:1.15;margin:8px 0;letter-spacing:-.045em}
+#desk .home4 .dayIntro .buttons{margin-top:15px}
+#desk .home4 .dayIntro button:first-child{background:#ff2c2c;color:white;font-weight:750}
+#desk .home4 .dayIntro button+button{background:#ffffff14;color:white}
+#desk .home4 .dayArt{position:absolute;inset:-8% 2% auto auto;width:39%;height:125%;pointer-events:none}
+#desk .home4 .dayArt svg{height:100%;width:100%}
+.stats4,.grid4{display:grid;gap:16px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.grid4{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}
+.home4 .stats4 button,.panel4{display:block;height:auto;text-align:left;padding:22px;border-radius:21px;background:#1c202b;border:1px solid var(--edge);color:white;min-width:0;overflow-wrap:anywhere}
+.home4 .stats4 button:hover,.home4 .issue4:hover,.home4 .unit4:hover{background:#282e3b}
+.home4 small,.qrow small,.muted4{display:block;font-size:13px;color:#b9c1d0;line-height:1.5;font-weight:500}
+.stats4 strong,.total4{font-size:clamp(26px,2.5vw,38px);letter-spacing:-.04em;line-height:1.25;display:block;margin-top:7px;font-variant-numeric:tabular-nums}
+.stats4 small:before{content:"";display:inline-block;border-radius:50%;width:8px;height:8px;margin-right:8px;background:#83abff}
+.stats4 button:nth-child(2) small:before{background:#fbbf63}
+.stats4 button:nth-child(3) small:before{background:#54dcaf}
+.stats4 button:last-child small:before{background:#fa6262}
+.line4,.qrow,.home4 .issue4,.home4 .unit4{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.home4 h2{font-size:18px;margin:0;letter-spacing:-.025em}
+.line4:first-child{margin-bottom:12px}
+.line4 select,.line4 button{width:auto;max-width:47%;font-size:13px;color:white;background:#ffffff0b;border-radius:14px;padding:9px 13px}
+.line4 select option{background:#1c202b}
+.home4 .issue4,.home4 .unit4,.entry4,.qrow,.panel4 .line4+.line4{background:none;padding:13px 0;height:auto;width:100%;border:0;border-radius:0;border-top:1px solid #ffffff12;text-align:left;color:inherit}
+.home4 .issue4:first-of-type b{color:#ff8989}
+.home4 .unit4 img{width:42px;height:42px;object-fit:contain;border-radius:12px;background:white;padding:5px}
+.unit4 span:nth-last-child(2){flex:1}
+.unit4 span:last-child{font-size:13px;width:28%}
+.unit4 i,.unit4 em{display:block;height:6px;background:#ffffff1c;border-radius:8px;margin-top:6px}
+.unit4 em{background:#61dcbd}
+.total4 small{display:inline;letter-spacing:0}
+.bars4{display:flex;gap:4%;height:174px;margin:0 0 24px;background:repeating-linear-gradient(0deg,#ffffff0d 0 1px,transparent 1px 25%)}
+.bars4>div{position:relative;flex:1;display:flex;align-items:end;justify-content:center}
+.bars4 b{background:linear-gradient(#ff5959,#fa3232);width:72%;border-radius:8px 8px 0 0;position:relative;animation:rise4 .45s ease-out;transform-origin:bottom}
+.bars4 span,.bars4 small{position:absolute;bottom:calc(100% + 5px);font-size:12px;left:50%;transform:translateX(-50%)}
+.bars4 small{bottom:-23px}
+@keyframes rise4{from{transform:scaleY(.1)}}
+.qrow button:first-child{display:block;flex:1;min-width:0;text-align:left;white-space:normal;overflow-wrap:anywhere;background:none;border:none;height:auto;padding:5px}
+.qrow button:last-child{min-height:42px}
+#dock4{display:none}
+.kit4{padding:14px 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.kit4 a{color:#8ce6d2;text-decoration:underline;text-underline-offset:4px}
+.kit4 p,.kit4 details{flex-basis:100%;margin:0;white-space:pre-line}
+.kit4 summary{cursor:pointer}
+#content .board{grid-template-columns:repeat(9,minmax(220px,1fr));overflow-x:auto}
+@media(max-width:850px){
+.grid4{grid-template-columns:100%}
+.home4,.grid4,.stats4{gap:10px}
+.stats4{grid-template-columns:1fr 1fr}
+.home4 .stats4 button,.panel4{padding:15px;border-radius:18px}
+#desk .home4 .dayHero{padding:19px;min-height:200px}
+#desk .home4 .dayIntro{width:100%;max-width:none;position:relative;z-index:2}
+#desk .home4 .dayIntro h1{font-size:27px;max-width:70%;overflow-wrap:anywhere}
+#desk .home4 .dayIntro p{display:none}
+#desk .home4 .dayArt{width:40%;height:70%;right:-5%;top:3%}
+#desk .home4 .dayMessage{max-width:72%;font-size:13px}
+#desk .home4 .dayIntro .buttons{display:flex;flex-wrap:wrap;gap:6px}
+#desk .home4 .dayIntro button{padding:10px;font-size:12px;min-height:42px}
+.home4 .unit4{gap:8px;white-space:normal}
+.home4 .unit4 img{height:32px;width:32px}
+.home4 .unit4 small,.stats4 small{font-size:12px}
+body:not(.locked) #dock4:not(:empty){display:flex;position:fixed;bottom:0;inset-inline:0;z-index:40;background:#171b25f7;backdrop-filter:blur(15px);padding:6px 6px calc(6px + env(safe-area-inset-bottom));border-top:1px solid #ffffff20}
+#dock4 button{display:grid;place-items:center;flex:1;gap:4px;font-size:11px;background:none;border:none;padding:6px;border-radius:13px;color:#bdc3d3;min-height:49px}
+#dock4 button.active{background:#ff2c2c20;color:#ff8888}
+#desk:has(#dock4:not(:empty)) nav{display:none!important}
+#desk main{padding-bottom:100px}
+#form input,#form textarea,#form select{font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){.home4 *{animation:none!important}}
+
+#desk .home4 .dayIntro{padding:0}#desk .home4 .dayArt{transform:none;background:none}#desk .home4 .dayRole{background:none;color:white}#desk .home4 .dayRole img{background:#fff;padding:3px}#desk .home4 .dayIntro .buttons button{min-height:40px}#desk .home4 .dayIntro .buttons button:first-child{background:#ff2c2c;color:white}#desk .home4 .dayIntro .buttons button+button{background:#ffffff14;color:white}
+
+#desk .home4 .dayHero{margin:0}
+#desk .home4 .dayIntro p{margin:14px 0 4px}
+#desk .home4 .dayRole small{font-size:10px}
+#desk .home4 .unit4 span{white-space:normal;overflow-wrap:anywhere}
+#desk .home4 .line4 span{min-width:0}
+#desk .home4 .line4 span:last-child{text-align:right}
+#desk #form .qrow button:first-child{flex-direction:column;display:block}
+#desk .home4 .dayIntro .buttons button{font-size:13px}
+#desk .home4 .dayHero .dayArt{right:0;inset-inline-start:auto}
+#desk .home4 .dayHero .dayArt .oct{max-width:100%}
+@media(max-width:450px){#desk .home4 .dayHero{padding:16px}#desk .home4 .dayIntro .buttons button{font-size:12px}#desk .home4 .dayIntro h1{font-size:25px}#desk .home4 .dayHero .dayArt{width:34%}#desk .home4 .dayRole{max-width:74%}#desk .home4 .dayRole img{width:32px;height:32px}#desk .home4 .dayRole small{letter-spacing:1px}}

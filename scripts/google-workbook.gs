@@ -81,6 +81,7 @@ function save_(req,approved){
     if(before&&(before[h]||"")!==(old[h]||"")&&(next[h]||"")!==(old[h]||""))throw Error("Another member edited this field. Refresh and reopen it.");
     merged[h]=String(next[h]||"");
   }
+  if(req.kind==="partners"&&duplicate4(t.rows,merged,old))throw Error("Name, email or phone already exists. Ask IM to review ownership.");
   writeRow_(t,index<0?t.rows.length:index,merged);
 }
 function pdfBlob_(pdf){
@@ -89,10 +90,37 @@ function pdfBlob_(pdf){
   if(bytes.length>25000000||!String.fromCharCode.apply(null,bytes.slice(-1024)).includes("%%EOF"))throw Error("Invalid or incomplete PDF.");
   return Utilities.newBlob(bytes,"application/pdf",pdf.name);
 }
+function profile(r){
+ const pieces=String(r.Notes||"").split("\n[BCX4] ");
+ let meta={};
+ if(pieces.length>1){try{meta=JSON.parse(pieces.pop())||{}}catch{throw Error("Invalid contact data. Ask IM to check the notes.")}}
+ return {...meta,contacts:Array.isArray(meta.contacts)?meta.contacts:[],notes:pieces.join("\n[BCX4] ")};
+}
+function pack4(meta){
+ const {notes,...data}=meta;
+ return (notes||"")+"\n[BCX4] "+JSON.stringify(data);
+}
+function blocked(r){return r.Status==="DO NOT CONTACT"}
+function keys4(r){
+ const keys=["n:"+String(r.Name||"").normalize("NFD").toLowerCase().replace(/[\u0300-\u036f\s.,'-]/g,"")];
+ for(const c of [r,...profile(r).contacts]){
+ const e=String(c.Email||"").trim().toLowerCase(),p=String(c.Phone||"").replace(/\D/g,"").replace(/^(?:00)?216(?=\d{8}$)/,"");
+ if(e&&e!=="x@x.x")keys.push("e:"+e);
+ if(p.length>=8)keys.push("p:"+p);
+ }
+ return keys.filter(x=>x.length>2);
+}
+function duplicate4(rows,r,old){
+ const prev=new Set(old?keys4(old):[]),delta=keys4(r).filter(k=>!prev.has(k));
+ return delta.length&&rows.find(x=>x.ID!==r.ID&&keys4(x).some(k=>delta.includes(k)));
+}
+
 function contact_(req,member){
   const p=readTable_("partners"),r=p.rows.find(row=>row.ID===req.partnerId);
   if(!r||!r.Owner||r.Owner!==member)throw Error("Only the assigned VP can record outreach. Check the assignment.");
   const t=readTable_("activities"),existing=t.rows.find(x=>x["Event ID"]===req.id);
+  if(blocked(r)&&!["complete","failed"].includes(req.phase))throw Error("Do not contact this partner.");
+  if(req.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(req.time))throw Error("Invalid callback time.");
   const sending=req.type==="Email";
   if(sending){
     if(!["reserve","complete","failed"].includes(req.phase)||!/^[-a-z0-9._+]+@aiesec[.]net$/i.test(req.sender))throw Error("Reconnect Gmail to send.");
@@ -110,9 +138,9 @@ function contact_(req,member){
   if(!/^[\w-]{12,100}$/.test(req.id)||!["Cold call","Email","Meeting","Physical Meeting","Virtual Meeting","Follow-up"].includes(req.type))throw Error("Invalid outreach action.");
   if(req.nextDate&&!/^\d{4}-\d{2}-\d{2}$/.test(req.nextDate))throw Error("Invalid follow-up date.");
   if(!String(req.output||"").trim())throw Error("Record the output or enter the email message.");
-  const email=req.type==="Email",to=String(r.Email||"").trim();
+  const email=req.type==="Email",to=String(req.to||"").trim();
   if(email){
-    if(!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to)||/^x@x\.x$/i.test(to)||to!==req.to||!String(req.subject||"").trim()||/[\r\n]/.test(req.subject))throw Error("Check the saved recipient and subject.");
+    if(!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to)||/^x@x\.x$/i.test(to)||![r,...profile(r).contacts].some(c=>String(c.Email||"").trim()===to)||to!==req.to||!String(req.subject||"").trim()||/[\r\n]/.test(req.subject))throw Error("Check the saved recipient and subject.");
     if(t.rows.some(x=>x!==existing&&x["Partner ID"]===r.ID&&x.Type==="Email"&&["Pending","Check sent mail"].includes(x.Delivery)))throw Error("Resolve the previous pending delivery in the log before sending.");
   }
   const attachment=email&&req.attachment;
@@ -121,7 +149,10 @@ function contact_(req,member){
   writeRow_(t,existing?t.rows.indexOf(existing):t.rows.length,event);SpreadsheetApp.flush();
   if(email&&!existing)return {ready:true};
   if(!r["Funnel Stage"]||r["Funnel Stage"]==="LEAD")r["Funnel Stage"]="CONTACTED";
-  if(req.nextDate)r["Next follow-up"]=req.nextDate;
+  if(req.nextDate){
+    r["Next follow-up"]=req.nextDate;
+    r.Notes=pack4({...profile(r),time:req.time||""});
+  }
   writeRow_(p,p.rows.indexOf(r),r);
 }
 
@@ -187,7 +218,7 @@ function syncPartner_(id){
   const mail=log.filter(e=>e.Type==="Email").pop();
   const touches=log.filter(e=>!["Cold call","Email"].includes(e.Type));
   const recent=log[log.length-1];
-  const stages={PROPOSAL:"Proposal Sent ",NEGOTIATION:"Proposal Sent ",CONTRACT_SIGNED:"Contract Signed",LOST:"Rejected"};
+  const stages={CONNECTED:"Connected",INTERESTED:"Interested",FIRST_MEETING:"Meeting booked",MET:"Meeting completed",CONTACTED:"Contact attempted",PROPOSAL:"Proposal Sent ",NEGOTIATION:"Proposal Sent ",CONTRACT_SIGNED:"Contract Signed",LOST:"Rejected"};
   const status=stages[p["Funnel Stage"]]||"Lead";
   const output=e=>[e.Outcome,e.Output].filter(Boolean).join(" · ");
   const callLines=calls.map(e=>Utilities.formatDate(new Date(e["Recorded at"]),"Africa/Tunis","dd/MM/yyyy HH:mm")+" · "+output(e));
@@ -204,6 +235,16 @@ function syncPartner_(id){
   const outputCell=funnel.getRange(row,18);
   if(outputCell.getDataValidation()?.getCriteriaType()===SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST){
     outputCell.clearDataValidations();
+  }
+  // Keep the original template options and add newly reached stages on this row.
+  for(const col of [8,13,19]){
+    const val=values[col-1];
+    if(!val)continue;
+    const cell=funnel.getRange(row,col),rule=cell.getDataValidation();
+    if(rule&&rule.getCriteriaType()===SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST){
+      const choices=rule.getCriteriaValues()[0];
+      if(!choices.includes(val))cell.setDataValidation(rule.copy().requireValueInList(choices.concat([val]),true).build());
+    }
   }
   funnel.getRange(row,1,1,20).setValues([values]);
   for(const col of [6,11,17])funnel.getRange(row,col).setNumberFormat("dd/MM/yyyy");

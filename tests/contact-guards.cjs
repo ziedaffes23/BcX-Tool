@@ -1,0 +1,21 @@
+const assert=require('assert/strict'),fs=require('fs'),vm=require('vm');
+const code=fs.readFileSync('scripts/google-workbook.gs','utf8');
+const sample={ID:'AA',Owner:'Lead',Department:'iGT',Name:'Example',Phone:'+216 55 666 777',Email:'a@example.org',Status:'ACTIVE',Notes:'', 'Funnel Stage':'LEAD'};
+const partner=[sample],activities=[];
+const ctx={MEMBERS:['Lead'],SpreadsheetApp:{flush(){}},readTable_:k=>({rows:k==="partners"?partner:activities,headers:Object.keys(sample)}),writeRow_:(t,i,r)=>t.rows[i]=r};
+vm.runInNewContext(code.slice(code.indexOf('function save_('),code.indexOf('// Store the stable')),ctx);
+const save=next=>ctx.save_({kind:'partners',next},true);
+for(const changes of [{Name:"EXAMPLE"},{Email:"A@EXAMPLE.ORG"},{Phone:"55666777"}])assert.throws(()=>save({...sample,ID:"BB",Name:"Other",Phone:"",Email:"",...changes}),/already exists/);
+sample.Notes=ctx.pack4({notes:'Hello',contacts:[{Email:"b@example.org"}]});
+const req={partnerId:"AA",id:"mock-email-000001",type:"Email",subject:"Test",output:"Body",sender:"vp@aiesec.net",to:"b@example.org",phase:"reserve"};
+sample.Status="DO NOT CONTACT";
+assert.throws(()=>ctx.contact_(req,"Lead"),/Do not contact/);
+sample.Status="ACTIVE";
+assert.throws(()=>ctx.contact_({...req,to:"outsider@example.org"},"Lead"),/recipient/);
+assert(ctx.contact_(req,"Lead").ready);
+ctx.contact_({...req,phase:"complete",nextDate:"2027-02-23",time:"15:45"},"Lead");
+assert.equal(ctx.profile(sample).time,"15:45");
+assert.equal(ctx.profile(sample).notes,"Hello");
+assert.equal(activities[0].Delivery,"Sent");
+console.log("PASS normalized duplicates, opt-out, recipient checks, time and notes");
+
