@@ -1,1 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><defs><linearGradient id="heat" x2=".8" y2="1"><stop stop-color="#ff7450"/><stop offset="1" stop-color="#f31736"/></linearGradient></defs><rect width="48" height="48" rx="15" fill="url(#heat)"/><path d="M12 12h11a6 6 0 0 1 0 12H12m0-12v24h12a6 6 0 0 0 0-12H12" stroke="white" stroke-width="4.4" stroke-linejoin="round" fill="none"/><path d="m31 23 7-7m-6 0h6v6" stroke="#fff2cf" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2" fill="none"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512">
+<title>BcX Connect</title>
+<rect width="100" height="100" rx="24" fill="#101524"/>
+<g transform="translate(6 0) skewX(-7)">
+<path fill="#fff" fill-rule="evenodd" d="M11 19H38C60 19 63 41 52 49C66 58 59 81 38 81H11ZM24 31V44H37C47 44 47 31 37 31ZM24 56V69H39C49 69 49 56 39 56Z"/>
+<circle cx="67" cy="50" r="26" fill="#101524"/>
+<path d="M90 29A31 31 0 1 0 90 71L81 62A18 18 0 1 1 81 38Z" fill="#ff2c2c" stroke="#101524" stroke-width="3" paint-order="stroke"/>
+<path fill="#fff" stroke="#101524" stroke-width="3" paint-order="stroke" d="M26 44H37Q41 44 43 41L52 49L47 59Q44 56 39 56H26Z"/>
+<path fill="#fff" d="M21 44H35V56H21Z"/>
+</g></svg>
