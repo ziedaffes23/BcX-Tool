@@ -92,6 +92,10 @@ function position(store,p,person){
  if(person&&person.vp!==vp.id)store.db.assignments=store.db.assignments.filter(x=>x.person!==person.id);
  return {vp:vp.id,role,leader};
 }
+function welcomeRequest(store,person){
+ const supervisor=store.users.find(u=>u.id===person.vp&&u.role==="VP");
+ return {action:"welcome",email:person.email,name:person.name,role:person.role,department:person.department||supervisor?.department||""};
+}
 async function workbook(endpoint,vp,request){
  const result=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({...request,...(vp.role==="VP"&&vp.department?{officer:vp.name}:{}),key:vp.key}),signal:AbortSignal.timeout(50000)});
  const body=await result.json();
@@ -796,7 +800,7 @@ module.exports = async function handler(req,res) {
       store.users.push(officer);
       await persist(store);
       let welcome="unconfirmed";
-      try{if((await workbook(endpoint,user,{action:"welcome",email})).sent)welcome="sent"}catch{}
+      try{if((await workbook(endpoint,user,welcomeRequest(store,officer))).sent)welcome="sent"}catch{}
       return res.json({data:{saved:true,team:teamView(store,user),welcome}});
     }
 
@@ -811,7 +815,7 @@ module.exports = async function handler(req,res) {
       if(!recipient||recipient.disabled||action!=="access"&&action!=="createMember"&&recipient.email===priorEmail)return data;
       data.welcome="unconfirmed";
       try{
-        const result=await workbook(endpoint,store.users.find(u=>u.role==="Admin"),{action:"welcome",email:recipient.email});
+        const result=await workbook(endpoint,store.users.find(u=>u.role==="Admin"),welcomeRequest(store,recipient));
         if(result?.sent)data.welcome="sent";
       }catch{console.warn("Welcome email not confirmed");}
       return data;

@@ -40,11 +40,7 @@ function crmRequest(req){
   const member=keys[digest_(req.key)];if(!member)throw Error("Enter a valid member key.");
   if(req.action==="welcome"){
     if(member!=="Zied Affes"||typeof req.email!=="string"||!/^[a-z0-9._+-]+@aiesec\.net$/.test(req.email))throw Error("Invalid welcome recipient.");
-    MailApp.sendEmail({
-      to:req.email,name:"BcX Connect · AIESEC in Thyna",
-      subject:"Welcome to BcX Connect | AIESEC in Thyna",
-      body:"Welcome to BcX Connect!\n\nYour access to the LC Thyna partnership workspace is ready.\n\nOpen https://bcx-connect-thyna.vercel.app/ and select Sign in with Google. Choose "+req.email+" to see your dashboard. No separate password is needed.\n\nIf you need help or received this unexpectedly, contact Zied Affes, LCVP IM, at affes.zied@aiesec.net.\n\nInformation Management\nAIESEC in Thyna"
-    });
+    MailApp.sendEmail(welcomeMail_(req));
     return {sent:true};
   }
 
@@ -250,4 +246,43 @@ function syncPartner_(id){
   for(const col of [6,11,17])funnel.getRange(row,col).setNumberFormat("dd/MM/yyyy");
   funnel.getRange(row,18).setNote(touches[1]?.["Proof / documents"]||"");
   funnel.getRange(row,19).setNote("Latest outcome: "+recent.Outcome+"\nNext follow-up: "+(p["Next follow-up"]||"—"));
+}
+
+function welcomeMail_(req){
+ const url="https://bcx-connect-thyna.vercel.app/";
+ const safe=s=>String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+ const first=String(req.name||"").trim().split(/\s+/)[0].slice(0,45);
+ const roles={
+   Member:["Member","Open My targets to see your assigned partners. After each call, log the outcome and set your next follow-up."],
+   "Team leader":["Team leader","Open Members to review your team’s workload, then check which partners need a follow-up."],
+   VP:["LCVP","Open your department overview to review the pipeline and see which partners need an owner."],
+   LCP:["LCP","Open Overview to compare department progress and see where your VPs need support."],
+   Viewer:["Read-only access","Open your dashboard to review progress across the departments shared with you."],
+   Admin:["LCVP IM","Open the LC control center to review access and team performance."]
+ };
+ const role=Object.prototype.hasOwnProperty.call(roles,req.role)?roles[req.role]:["Team access","Open your dashboard to see the tools available to you."];
+ const unit=["iGV","iGT","BD&EwA"].includes(req.department)?req.department:"";
+ const logo=({"iGV":"igv.png","iGT":"igt.png","BD&EwA":"bd.jpg"})[unit];
+ const label=role[0]+" · "+(unit||"LC Thyna");
+ const title="Welcome"+(first?", "+first:"")+"!";
+ const body=title+"\n\nYour BcX Connect workspace is ready.\n"+label+"\n\n"+url+"\nSelect Sign in with Google and choose "+req.email+". No separate password is needed.\n\n"+role[1]+"\n\nNeed help or received this by mistake? Contact affes.zied@aiesec.net.\nZied Affes · LCVP IM\nAIESEC in Thyna";
+ const htmlBody=`<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><style>@media(max-width:520px){.pad{padding:24px 20px!important}.outer{padding:12px 6px!important}.title{font-size:32px!important;line-height:38px!important}.go{display:block!important}}</style></head>
+<body style="margin:0;background:#eef1f6;font-family:Arial,sans-serif;color:#202637">
+<div style="display:none;max-height:0;overflow:hidden">Your ${safe(label)} workspace is ready. Sign in with your AIESEC account.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#eef1f6"><tr><td class="outer" align="center" style="padding:30px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;background:#fff;border-radius:22px;overflow:hidden">
+<tr><td bgcolor="#192033" class="pad" style="padding:32px 36px;color:#fff;background:linear-gradient(120deg,#192033 40%,#542338);border-radius:22px 22px 0 0">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td width="46"><img alt="" width="36" height="36" src="${url}icon192.png" style="display:block;border-radius:10px"></td><td style="color:#fff;font-size:19px;font-weight:bold">BcX Connect</td><td align="right" style="font-size:12px;color:#e2e5ef">AIESEC in Thyna</td></tr></table>
+<h1 class="title" style="font-size:40px;line-height:46px;letter-spacing:-1.4px;margin:32px 0 8px;color:white;overflow-wrap:anywhere">${safe(title)}</h1>
+<p style="font-size:17px;line-height:25px;color:#efeaf1;margin:0">Your partnership workspace is ready.</p></td></tr>
+<tr><td class="pad" style="padding:30px 36px;background:#ffffff;color:#202637">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f5fa;border-radius:14px"><tr>${logo?'<td width="42" style="padding:16px 0 16px 16px"><img width="40" height="40" src="'+url+logo+'" alt="" style="display:block;border-radius:10px"></td>':""}<td style="padding:16px;font-size:17px;color:#192033"><b>${safe(label)}</b><div style="font-size:14px;line-height:22px;color:#526078;word-break:break-all">${safe(req.email)}</div></td></tr></table>
+<p style="font-size:16px;line-height:25px;margin:24px 0 18px">Select <b>Sign in with Google</b> and choose the AIESEC account above. You won’t need a separate password.</p>
+<a class="go" href="${url}" style="display:block;border-radius:13px;background:#d61930;color:#fff;text-align:center;font-size:17px;font-weight:bold;line-height:24px;text-decoration:none;padding:15px 12px">Open BcX Connect &nbsp;→</a>
+<h2 style="font-size:18px;margin:28px 0 6px">Your first step</h2><p style="font-size:16px;line-height:25px;margin:0;color:#465269">${safe(role[1])}</p>
+</td></tr>
+<tr><td class="pad" bgcolor="#f9fafc" style="padding:22px 36px;border-top:1px solid #e8ecf2;border-radius:0 0 22px 22px">
+<table role="presentation" cellpadding="0" cellspacing="0"><tr><td width="66"><img src="${url}im.png" width="54" height="54" alt="IM" style="display:block;border-radius:12px"></td><td style="color:#202637;font-size:14px;line-height:21px"><b>Zied Affes · LCVP IM</b><br>Information Management | AIESEC in Thyna</td></tr></table>
+<p style="font-size:13px;line-height:20px;color:#526078;margin:16px 0 0">Need help or received this by mistake?<br><a style="color:#a51c31" href="mailto:affes.zied@aiesec.net">affes.zied@aiesec.net</a></p></td></tr></table></td></tr></table></body></html>`;
+ return {to:req.email,name:"BcX Connect · AIESEC in Thyna",replyTo:"affes.zied@aiesec.net",subject:(req.preview===true?"[Test] ":"")+"Welcome to BcX Connect | AIESEC in Thyna",body,htmlBody};
 }
