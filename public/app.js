@@ -731,11 +731,11 @@ function detail(r){
 }
 
 function pdfInput(){
- return '<label class="wide pdfUpload">Attach PDF (optional) · Max 2 MB<input id="partnerPdf" type="file" accept=".pdf,application/pdf"><small id="pdfStatus" role="status"></small></label><button type="button" id="removePdf" hidden>Remove PDF</button>';
+ return '<label class="wide pdfUpload">Attach PDF (optional) · Max 25 MB · Sent as an attachment<input id="partnerPdf" type="file" accept=".pdf,application/pdf"><small id="pdfStatus" role="status"></small></label><button type="button" id="removePdf" hidden>Remove PDF</button>';
 }
 function pdfProblem(file){
  if(!file)return "";
- if(file.size>2097152)return "Choose a PDF smaller than 2 MB.";
+ if(file.size>25000000)return "Choose a PDF up to 25 MB.";
  if(!file.size||!/^.{1,116}[.]pdf$/i.test(file.name))return "Choose a non-empty PDF with a filename up to 120 characters.";
  return "";
 }
@@ -762,6 +762,30 @@ async function readPdf(file){
 }
 
 
+async function uploadPdf(file){
+ if(!file||file.size<=2097152)return readPdf(file);
+ const problem=pdfProblem(file);
+ if(problem)throw Error(problem);
+ const bytes=new Uint8Array(await file.arrayBuffer());
+ if(new TextDecoder().decode(bytes.slice(0,5))!=="%PDF-"||!new TextDecoder().decode(bytes.slice(-1024)).includes("%%EOF"))throw Error("Invalid PDF.");
+ const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
+ const upload=crypto.randomUUID(),size=file.size,step=3000000;
+ let done=0;
+ const count=Math.ceil(size/step);
+ for(let start=0;start<count;start+=2){
+   await Promise.all(Array.from({length:Math.min(2,count-start)},async(_,i)=>{
+     const index=start+i,part=bytes.subarray(index*step,(index+1)*step);
+     let raw="";
+     for(let n=0;n<part.length;n+=8192)raw+=String.fromCharCode(...part.subarray(n,n+8192));
+     await remote("pdfPart",{upload,index,data:btoa(raw)});
+     if($("pdfStatus"))$("pdfStatus").textContent="Uploading PDF · "+(++done)+" / "+count;
+   }));
+ }
+ if($("pdfStatus"))$("pdfStatus").textContent="Sending "+file.name+" as an attachment…";
+ return {name:file.name,upload,size,digest};
+}
+
+
 function outreach(r,type,schedule=false){
  if(!r.Owner)return edit(r,true,type);
  if(!ownWork(r))throw Error("Only the assigned teammate or responsible VP can log outreach.");
@@ -778,7 +802,7 @@ function outreach(r,type,schedule=false){
    CalendarKit.schedule(values.when,values.duration,values.place);
    values.nextDate=values.nextDate||values.when.slice(0,10);
   }
-  const attachment=email?await readPdf($("partnerPdf").files[0]):undefined;
+  const attachment=email?await uploadPdf($("partnerPdf").files[0]):undefined;
   const saved=await contact({...values,attachment,type:values.meetingType||type,id,partnerId:r.ID,owner:r.Owner,to:(r.Email||"").trim()});switchView(1);
   if(saved?.stageWarning||saved?.meeting)return ()=>{
    if(saved.meeting)calendarPanel(saved.eventId);

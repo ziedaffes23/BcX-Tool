@@ -84,9 +84,9 @@ function save_(req,approved){
   writeRow_(t,index<0?t.rows.length:index,merged);
 }
 function pdfBlob_(pdf){
-  if(!pdf||typeof pdf.name!=="string"||!/^.{1,116}[.]pdf$/i.test(pdf.name)||/[\\/\x00-\x1f\x7f]/.test(pdf.name)||typeof pdf.data!=="string"||pdf.data.length>2796204||!pdf.data.startsWith("JVBERi0"))throw Error("Invalid PDF attachment.");
+  if(!pdf||typeof pdf.name!=="string"||!/^.{1,116}[.]pdf$/i.test(pdf.name)||/[\\/\x00-\x1f\x7f]/.test(pdf.name)||typeof pdf.data!=="string"||pdf.data.length>33333336||!pdf.data.startsWith("JVBERi0"))throw Error("Invalid PDF attachment.");
   const bytes=Utilities.base64Decode(pdf.data);
-  if(bytes.length>2097152||!String.fromCharCode.apply(null,bytes.slice(-1024)).includes("%%EOF"))throw Error("Invalid or incomplete PDF.");
+  if(bytes.length>25000000||!String.fromCharCode.apply(null,bytes.slice(-1024)).includes("%%EOF"))throw Error("Invalid or incomplete PDF.");
   return Utilities.newBlob(bytes,"application/pdf",pdf.name);
 }
 function contact_(req,member){

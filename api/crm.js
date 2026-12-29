@@ -8,7 +8,7 @@ function signature(config, value) {
 function cookie(res, value, seconds) {
   res.setHeader("Set-Cookie", cookieName+"="+value+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+seconds);
 }
-const {get,put,head,BlobPreconditionFailedError}=require("@vercel/blob");
+const {get,put,head,del,BlobPreconditionFailedError}=require("@vercel/blob");
 const {randomUUID,randomBytes}=require("node:crypto");
 const file="team/directory-v1.json";
 const staff={
@@ -200,6 +200,36 @@ async function dashboardRows(endpoint,reader,p){
  }
  return rows;
 }
+const pdfMax=25000000,partSize=3000000;
+function pdfSlot(user,index){
+ return "private-pdf/"+user.id+"/"+index+".bin";
+}
+async function pdfPart(user,p){
+ check(["Member","Team leader","VP"].includes(user.role));
+ check(Number.isInteger(p.index)&&p.index>=0&&p.index<9&&typeof p.upload==="string"&&/^[a-f0-9-]{36}$/.test(p.upload),"Invalid upload.",400);
+ check(typeof p.data==="string"&&p.data.length<=4000000,"Invalid PDF part.",400);
+ const bytes=Buffer.from(p.data,"base64");
+ check(bytes.length>0&&bytes.length<=Math.min(partSize,pdfMax-p.index*partSize)&&bytes.toString("base64")===p.data&&(p.index!==0||bytes.subarray(0,5).toString()==="%PDF-"),"Invalid PDF part.",400);
+ await put(pdfSlot(user,p.index),Buffer.concat([Buffer.from(p.upload),bytes]),{access:"private",addRandomSuffix:false,allowOverwrite:true,contentType:"application/octet-stream"});
+}
+async function collectPdf(user,pdf){
+ check(typeof pdf.upload==="string"&&/^[a-f0-9-]{36}$/.test(pdf.upload)&&Number.isInteger(pdf.size)&&pdf.size>2097152&&pdf.size<=pdfMax,"Choose a PDF up to 25 MB.",400);
+ const chunks=await Promise.all(Array.from({length:Math.ceil(pdf.size/partSize)},async(_,index)=>{
+   const path=pdfSlot(user,index);
+   const result=await get(path,{access:"private",useCache:false});
+   check(result,"Upload incomplete. Select the PDF again.",400);
+   const data=Buffer.from(await new Response(result.stream).arrayBuffer());
+   check(data.subarray(0,36).toString()===pdf.upload&&data.length===36+Math.min(partSize,pdf.size-index*partSize),"Upload changed. Try again.",409);
+   const tag=result.blob?.etag?.replace(/^W\//,"");
+   if(tag)await del(path,{ifMatch:tag}).catch(()=>console.warn("Temporary part cleanup delayed"));
+   return data.subarray(36);
+ }));
+ const bytes=Buffer.concat(chunks);
+ check(bytes.subarray(0,5).toString()==="%PDF-"&&bytes.subarray(-1024).includes("%%EOF")&&require("node:crypto").createHash("sha256").update(bytes).digest("hex")===pdf.digest,"PDF did not upload correctly.",400);
+ return bytes.toString("base64");
+}
+
+
 async function operate(store,user,p,endpoint,config){
  if(user.role==="Viewer"){
    check(p.action==="read");
@@ -281,9 +311,10 @@ async function operate(store,user,p,endpoint,config){
  let attachment;
  if(p.attachment!==undefined){
    const pdf=p.attachment;
-   check(p.type==="Email"&&pdf&&typeof pdf.name==="string"&&/^.{1,116}[.]pdf$/i.test(pdf.name)&&!/[\\/\x00-\x1f\x7f]/.test(pdf.name)&&typeof pdf.data==="string"&&pdf.data.length<=2796204,"Choose one PDF up to 2 MB.",400);
+   if(pdf?.upload&&p.type==="Email")pdf.data=await collectPdf(user,pdf);
+   check(p.type==="Email"&&pdf&&typeof pdf.name==="string"&&/^.{1,116}[.]pdf$/i.test(pdf.name)&&!/[\\/\x00-\x1f\x7f]/.test(pdf.name)&&typeof pdf.data==="string"&&pdf.data.length<=33333336,"Choose one PDF up to 25 MB.",400);
    const bytes=Buffer.from(pdf.data,"base64");
-   check(bytes.length<=2097152&&bytes.toString("base64")===pdf.data&&bytes.subarray(0,5).toString()==="%PDF-"&&bytes.subarray(-1024).includes("%%EOF"),"Invalid or incomplete PDF.",400);
+   check(bytes.length<=25000000&&bytes.toString("base64")===pdf.data&&bytes.subarray(0,5).toString()==="%PDF-"&&bytes.subarray(-1024).includes("%%EOF"),"Invalid or incomplete PDF.",400);
    attachment={name:pdf.name,data:pdf.data};
  }
  const id="bcx-"+signature(config,JSON.stringify([user.id,p.id,r.ID,p.type]));
@@ -559,6 +590,10 @@ module.exports = async function handler(req,res) {
       if(!timingSafeEqual(hash,Buffer.from(auth.passwordHash,"hex"))||!user)return fail(401,"Check your email and password.");
     }
     if(!user)return fail(401,"Sign in to access the team workspace.");
+    if(payload.action==="pdfPart"){
+      await pdfPart(user,payload);
+      return res.json({data:{uploaded:true}});
+    }
     if(user.role==="Viewer")check(login||payload.action==="read");
     if(["calendar","renewCalendar"].includes(payload.action)){
       if(payload.action==="renewCalendar"){
