@@ -767,7 +767,7 @@ async function import4(file){
  return ()=>modal(`Preview · ${rows.length} new targets`,`<p>${reasons.length} excluded. ${state.role==="VP"?"Assigned to you.":"Unassigned until you choose a VP."}</p><details><summary>Excluded rows</summary>${reasons.map(esc).join("<br>")}</details>`+rows.map(r=>`<p>${esc([r.Name,r.Department,r.Email,r.Phone].join(" · "))}</p>`).join(""),rows.length?()=>batch4(rows,r=>saveRecord("partners",null,r)):null,"Import targets");
 }
 function alerts4(){
- if(!live||document.hidden||state.role==="Viewer"||$("dialog").open)return;
+ if(!live||document.hidden||state.role==="Viewer"||$("dialog").open||window.Notification?.permission==="granted")return;
  const dueNow=activeRecords().filter(r=>!blocked(r)&&due(r)&&r["Next follow-up"]===today()&&profile(r).time&&profile(r).time<=tunisTime()&&ownWork(r));
  const first=dueNow.find(r=>!sessionStorage.getItem("alert4:"+state.team.self+r.ID+callbackAt(r)));
  if(first){
@@ -792,7 +792,7 @@ function render(){
  const locked=!live&&!window.BCX_LOCAL;
  document.body.classList.toggle("locked",locked);
  if(locked){$("orbit").innerHTML=mascot();initGoogle()}else{$("orbit").replaceChildren();$("recovery").open=false}
- $("connection").innerHTML=live?`<b class="avatar">${initials(member)}</b><span>${esc(member)}<small>${esc(profileTitle())}</small></span>`:"Offline";
+ $("connection").innerHTML=live?`${profilePic()}<span>${esc(member)}<small>${esc(profileTitle())}</small></span>`:"Offline";
  if(locked||state.role==="Viewer")$("dock4").replaceChildren();
  if(locked){
    $("content").replaceChildren();
@@ -801,7 +801,7 @@ function render(){
    return;
  }
 
- document.querySelector(".find").hidden=state.role==="Viewer";
+ document.querySelector(".find").hidden=state.role==="Viewer";$("bell5").hidden=state.role==="Viewer";
  $("syncStatus").textContent="";
  if(state.role==="Viewer")return viewerPage();
  const tabs=fieldTeam()?[0,1,2,3,5]:state.role==="Admin"?[7,4,0,1,2,3,5,6]:state.role==="LCP"?[7,4,0,1,2,3,5]:state.role==="VP"?[0,1,2,...(state.permissions?.activity===false?[]:[3]),...(state.permissions?.performance===false?[]:[4]),...(state.permissions?.team===false?[]:[5])]:[0,1,2,3,4];
@@ -1042,7 +1042,7 @@ async function initGoogle(){
      if(!clientId||!nonce)throw Error("Google sign-in is unavailable. Refresh or contact Zied.");
      const state=crypto.randomUUID();
      sessionStorage.setItem("bcx.signin",state);
-     const params=new URLSearchParams({client_id:clientId,nonce,state,scope:"openid email",response_type:"id_token",redirect_uri:location.origin+"/",prompt:"select_account",hd:"aiesec.net"});
+     const params=new URLSearchParams({client_id:clientId,nonce,state,scope:"openid email profile",response_type:"id_token",redirect_uri:location.origin+"/",prompt:"select_account",hd:"aiesec.net"});
      location.assign("https://accounts.google.com/o/oauth2/v2/auth?"+params);
    }catch(err){start.disabled=false;$("loginError").textContent=err.message}
  };
@@ -1050,6 +1050,8 @@ async function initGoogle(){
 window.addEventListener("pageshow",e=>{if(e.persisted&&!live)location.reload()});
 async function openWorkspace(){
  const status=$("loginError"),slot=$("googleButton"),admin=$("submitLogin");
+ const reminder=new URLSearchParams(location.search).get("reminder");
+ if(reminder)sessionStorage.setItem("bcx.reminder",reminder.slice(0,160));
  const params=new URLSearchParams(location.hash.slice(1));
  const mail=params.get("state")?.startsWith("mail-");
  let resume;
@@ -1083,7 +1085,7 @@ async function openWorkspace(){
    try{next??=await remote("read",callback?{prime:true}:{bootstrap:true},AbortSignal.timeout(30000));}finally{clearTimeout(slow)}
    member=next.member;state=next;live=true;
    status.textContent="";
-   switchView(7);
+   switchView(7);openReminder();
    if(mail){
      const partner=state.partners?.find(x=>x.ID===resume?.partner);
      if(gmail&&state.senderEmail===gmail.email&&partner&&ownWork(partner)){const c=profile(partner).contacts.find(c=>c.Email===resume.to);if(resume.to===partner.Email||c)outreach(c?{...partner,Email:c.Email,contact4:c.Name}:partner,"Email");else detail(partner);}
@@ -1117,12 +1119,74 @@ async function googleSetup(){
 }
 
 
+function profilePic(){
+ return (state.photo?`<img class="accountPhoto" referrerpolicy="no-referrer" src="${esc(state.photo)}" alt="" onerror="this.remove()">`:"")+`<b class="avatar">${initials(member)}</b>`;
+}
+const canPush=()=>window.isSecureContext&&"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
+async function phoneSubscription(){
+ if(!canPush())return null;
+ const reg=await navigator.serviceWorker.getRegistration("/");
+ return reg?.pushManager.getSubscription();
+}
+async function removePhone(){
+ const sub=await phoneSubscription();
+ if(!sub)return;
+ try{await remote("phone",{mode:"off",subscription:sub.toJSON()},AbortSignal.timeout(6000))}
+ finally{await sub.unsubscribe()}
+}
+async function phoneSettings(){
+ const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1;
+ const installed=window.matchMedia("(display-mode: standalone)").matches||navigator.standalone;
+ const blurb=`<p>Reminders reach this device even when BcX Connect is closed. Meeting alerts go to the person who booked them. Follow-ups and callbacks go to the assigned teammate, or the VP if unassigned.</p><div class="notifyRows"><div>Meetings <strong>1 hour before</strong></div><div>Callbacks <strong>10 minutes before</strong></div><div>Untimed follow-ups <strong>09:00 Tunis</strong></div></div>`;
+ if(ios&&!installed)return modal("Install on iPhone or iPad",blurb+"<p>In Safari, tap Share → Add to Home Screen. Open BcX Connect from that icon, sign in, then tap the bell and enable notifications. Requires iOS or iPadOS 16.4 or later.</p>");
+ if(!canPush())return modal("Phone reminders",blurb+"<p>This browser does not support background alerts here. Try Chrome on Android or install from Safari on iPhone.</p>");
+ modal("Phone reminders",blurb+'<p id="pushStatus" role="status">Checking this device…</p><div class="kit4" id="pushControls"></div>');
+ const status=$("pushStatus"),controls=$("pushControls");
+ try{
+ const reg=await navigator.serviceWorker.register("/sw.js");
+ await navigator.serviceWorker.ready;
+ const sub=await reg.pushManager.getSubscription();
+ const info=await remote("phone",{mode:"key",endpoint:sub?.endpoint});
+ const enabled=info.enabled&&Notification.permission==="granted";
+ status.textContent=Notification.permission==="denied"?"Notifications are blocked. Allow them in your device or browser settings and reopen this panel.":enabled?"On for this device. Signing out disconnects reminders.":"Off on this device. Only enable on a personal device.";
+ controls.innerHTML=enabled?'<button type="button" class="primary" id="testPhone">Send test</button><button type="button" id="offPhone">Turn off</button>':Notification.permission!=="denied"?'<button class="primary" type="button" id="onPhone">Enable notifications</button>':"";
+ controls.onclick=async event=>{
+ const action=event.target.closest("button")?.id;if(!action)return;
+ const buttons=[...controls.querySelectorAll("button")];buttons.forEach(b=>b.disabled=true);
+ try{
+ if(action==="onPhone"){
+   if(await Notification.requestPermission()!=="granted")throw Error("Allow notifications in your browser settings to continue.");
+
+   const key=Uint8Array.from(atob(info.key.replace(/-/g,"+").replace(/_/g,"/")+"="),c=>c.charCodeAt(0));
+   if(sub)await sub.unsubscribe();
+   const created=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+   await remote("phone",{mode:"on",subscription:created.toJSON()});
+   return phoneSettings();
+ }
+ if(action==="offPhone"){await removePhone();return phoneSettings()}
+ await remote("phone",{mode:"test",subscription:sub.toJSON()});
+ status.textContent="Test accepted by your push service. Check your notifications.";
+ }catch(err){status.textContent=err.message}
+ finally{buttons.forEach(b=>b.disabled=false)}
+ };
+ }catch(err){status.textContent="Could not connect this device. "+err.message}
+}
+function openReminder(){
+ const id=new URLSearchParams(location.search).get("reminder")||sessionStorage.getItem("bcx.reminder");
+ if(!id||!live||state.refreshPending)return;
+ sessionStorage.removeItem("bcx.reminder");
+ history.replaceState(null,"","/");
+ const r=state.partners.find(row=>row.ID===id);
+ if(r&&state.role!=="Viewer")detail(r);
+ else $("notice").textContent="This reminder is no longer assigned to you.";
+}
+
 function workspace(){
  if(window.BCX_LOCAL)return modal("Offline copy","Edits in this file stay on this device.");
  if(live){
    if(state.role==="Viewer")return modal("Team workspace",btn("Sign out","logout"));
-   if(state.role!=="Admin")return modal("Team workspace",`<p>Signed in as ${esc(member)} · ${esc(profileTitle())}</p>${btn("My calendar","calendar")} ${btn("Sign out","logout")}`);
-   modal("Team workspace",`<p>Signed in as ${esc(member)}. Changes save automatically to Google Sheets.</p><p class="sub"><a href="${esc(state.sheet)}" target="_blank" rel="noopener">Open workbook ↗</a></p>${btn("Google sign-in","googleSetup")} ${btn("My calendar","calendar")} ${btn("Sign out","logout")}`);
+   if(state.role!=="Admin")return modal("Team workspace",`<p>Signed in as ${esc(member)} · ${esc(profileTitle())}</p>${btn("Phone reminders","phone5")} ${btn("My calendar","calendar")} ${btn("Sign out","logout")}`);
+   modal("Team workspace",`<p>Signed in as ${esc(member)}. Changes save automatically to Google Sheets.</p><p class="sub"><a href="${esc(state.sheet)}" target="_blank" rel="noopener">Open workbook ↗</a></p>${btn("Google sign-in","googleSetup")} ${btn("Phone reminders","phone5")} ${btn("My calendar","calendar")} ${btn("Sign out","logout")}`);
    return;
  }
  }
@@ -1240,7 +1304,8 @@ document.addEventListener("click",async e=>{
  case "schedule":outreach(r,"Meeting",true);break;
  case "workspace":workspace();break;
  case "googleSetup":await googleSetup();break;
- case "logout":for(const k of Object.keys(sessionStorage))if(k.startsWith("draft4:"))sessionStorage.removeItem(k);gmail=null;teamVP="";await remote("logout");window.google?.accounts?.id?.disableAutoSelect();$("googleButton").replaceChildren();$("googleAccess").hidden=true;member="";live=false;state=localState();$("dialog").close();switchView(0);initGoogle();break;
+ case "phone5":await phoneSettings();break;
+ case "logout":await removePhone().catch(()=>{});for(const k of Object.keys(sessionStorage))if(k.startsWith("draft4:"))sessionStorage.removeItem(k);gmail=null;teamVP="";await remote("logout");window.google?.accounts?.id?.disableAutoSelect();$("googleButton").replaceChildren();$("googleAccess").hidden=true;member="";live=false;state=localState();$("dialog").close();switchView(0);initGoogle();break;
  case "goal":{
  const t=state.targets.find(x=>x.Department===id);
  modal(id+" · "+t["Department owner"],'<div class="fields">'+field("Signed target",t["Signed target"],"number")+'</div>',v=>saveRecord("targets",t,{...t,...v}));break;
@@ -1279,7 +1344,7 @@ $("signin").onsubmit=async e=>{
  try{
    await signIn($("email").value.trim(),$("password").value);
    $("password").value="";
-   switchView(7);
+   switchView(7);openReminder();
  }catch(error){$("loginError").textContent=error.message;}
  finally{button.disabled=false;button.textContent="Sign in ↗";}
 };
@@ -1304,7 +1369,7 @@ async function checkForTeamChanges(){
     if(!live||state!==before||$("dialog").open||document.activeElement?.matches("input,textarea,select"))return;
     if(JSON.stringify(snapshot)!==JSON.stringify(before)){
       state=snapshot;
-      render();
+      render();openReminder();
     }
     $("syncStatus").textContent=state.role==="Admin"?"Google Sheets connected":"";
   }catch{

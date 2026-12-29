@@ -1,3 +1,4 @@
+const reminders=require("../scripts/reminders.cjs");
 const {createHmac, scrypt, timingSafeEqual} = require("node:crypto");
 const derive = require("node:util").promisify(scrypt);
 const ttl = 12 * 60 * 60;
@@ -562,7 +563,8 @@ async function googleUser(req,credential,audience,users){
    "Use your verified AIESEC Google account.",401);
  const account=users.find(x=>x.email===email&&!x.disabled);
  check(account,"This account does not have active BcX access. Contact Zied.",403);
- return account;
+ const picture=typeof claims.picture==="string"&&claims.picture.length<=1024&&/^https:\/\/lh[0-9]+[.]googleusercontent[.]com\//.test(claims.picture)?claims.picture:"";
+ return {...account,picture};
 }
 
 
@@ -616,7 +618,15 @@ module.exports = async function handler(req,res) {
     if(payload.action==="inviteQueue"){
       const hash=require("node:crypto").createHash("sha256").update(String(payload.token||"")).digest("hex");
       check(timingSafeEqual(Buffer.from(hash),Buffer.from(invitationFingerprint)),"Invalid worker");
-      const data=await invitationJobs(await directory(config),payload,endpoint);
+      const staffStore=await directory(config);
+      const data=await invitationJobs(staffStore,payload,endpoint);
+      if(!payload.sent.length&&staffStore.db.devices?.length){
+        try{
+          const admin=staffStore.users.find(u=>u.role==="Admin"&&!u.disabled);
+          const snapshot=await workbook(endpoint,admin,{action:"read"});
+          console.info("Reminder dispatch",await reminders.dispatch(staffStore,snapshot,assignment,persist));
+        }catch{console.warn("Reminder dispatch deferred")}
+      }
       console.info("BcX organizer connected",data.jobs.length);
       return res.json({data});
     }
@@ -646,6 +656,11 @@ module.exports = async function handler(req,res) {
     }
     if(googleLogin){
       user=await googleUser(req,payload.credential,store.db.googleClientId,store.users);
+      const id=reminders.ownerKey(user);
+      if((store.db.photos?.[id]||"")!==user.picture){
+        (store.db.photos??={})[id]=user.picture;
+        try{await persist(store)}catch{console.warn("Profile update deferred")}
+      }
     }else if(login){
       const email=String(payload.email||"").trim().toLowerCase();
       const password=String(payload.password||"");
@@ -658,6 +673,10 @@ module.exports = async function handler(req,res) {
       if(!timingSafeEqual(hash,Buffer.from(auth.passwordHash,"hex"))||!user)return fail(401,"Check your email and password.");
     }
     if(!user)return fail(401,"Sign in to access the team workspace.");
+    if(payload.action==="phone"){
+      check(user.role!=="Viewer");
+      return res.json({data:await reminders.control(store,user,payload,check,persist)});
+    }
     if(payload.action==="library4"){
       check(user.role==="VP");
       const docs=store.db.library??=[];
@@ -785,6 +804,10 @@ module.exports = async function handler(req,res) {
         if(googleLogin&&payload.sessionOnly===true)data={authenticated:true,dashboard:data};
       }
     }else data=await operate(store,user,payload,endpoint,config);
+    if(action==="read"){
+      const dashboard=googleLogin&&payload.sessionOnly===true?data.dashboard:data;
+      if(dashboard)dashboard.photo=store.db.photos?.[reminders.ownerKey(user)]||"";
+    }
     const body={data};
     if(login){
       const value=user.id+"."+(Date.now()+ttl*1000);
