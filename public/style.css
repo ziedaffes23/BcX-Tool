@@ -1154,3 +1154,5 @@ body:not(.locked) #dock4:not(:empty){display:flex;position:fixed;bottom:0;inset-
 .pulse6 .dial6{display:block;text-align:center;background:#ff2c2c;color:white;text-decoration:none;padding:15px;border-radius:16px;font-weight:800;margin:12px 0}
 .pulse6 summary{cursor:pointer;padding:12px 0}
 @media(max-width:680px){.home4 .desk6{padding:16px;gap:10px}.desk6>div:last-child{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.desk6 button{font-size:13px;padding:8px;white-space:normal}.pulse6{padding:14px}#form .pulse6~.fields input,#form .pulse6~.fields textarea,#form .pulse6~.fields select{font-size:16px}}
+
+.brand img,.appLockup img{border-radius:28%;object-fit:contain}

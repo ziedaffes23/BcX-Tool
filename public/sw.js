@@ -3,7 +3,7 @@ self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));
 self.addEventListener("push",event=>{
  const msg=event.data?.json()||{};
  event.waitUntil(self.registration.showNotification(msg.title||"BcX Connect",{
- body:msg.body,tag:msg.tag,icon:"/icon192.png",data:{partner:msg.partner},timestamp:Date.now()
+ body:msg.body,tag:msg.tag,icon:"/icon192.png?v=octo",data:{partner:msg.partner},timestamp:Date.now()
  }));
 });
 self.addEventListener("notificationclick",event=>{
