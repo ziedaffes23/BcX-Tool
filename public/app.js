@@ -965,12 +965,13 @@ function outreach(r,type,schedule=false,session=null){
  if(email&&live&&(!gmail||gmail.email!==state.senderEmail||gmail.until<Date.now()))return connectMailbox(r);
  const form=email?`<p>To ${esc(r.Email)}</p>${live?'<p class="guide">From '+esc(state.senderEmail)+' · Replies go directly to you.</p>':""}${live?"":'<p class="msg">Preview only. Sign in to send and save the email to the team log.</p>'}<div class="fields">${field("subject","AIESEC à Thyna × "+r.Name+" | Proposition de partenariat","text","Subject",true)}${field("nextDate","","date","Next follow-up")}${field("output",message,"area","Message",true)}${pdfInput()}<label class="wide proposalFlag"><input type="checkbox" name="proposal" value="yes"> This email sends a proposal · Move to Proposal after sending</label></div>`:`<p class="sub">${phone?'<a href="tel:'+phone+'">Dial '+esc(r.Phone)+'</a>':"Phone unavailable"}</p><div class="fields">${type==="Meeting"?field("meetingType","",["","Virtual Meeting","Physical Meeting"],"Meeting format",true):""}${field("outcome",schedule?"Meeting booked":"",["","Connected","Interested","No answer","Call back","Meeting booked","Proposal requested","Proposal sent","Negotiation started","Declined","Wrong number","Completed"],"Outcome",true)}${field("nextDate","","date","Next follow-up")}${field("output","","area","Output / conversation notes",true)}${field("proof","","url","Document or proof link")}${planningFields()}</div>`;
  modal(schedule?"Schedule meeting":type,info+form+field("time","","time","Callback time · Tunis"),email&&!live?null:async values=>{
-  if(values.minutes6==="No show"&&values.outcome==="Completed")throw Error("Select a follow-up outcome for a missed meeting.");
+  if(["No show","Rescheduled"].includes(values.minutes6)&&values.outcome==="Completed")throw Error("Select a follow-up outcome for a missed meeting.");
   if(values.minutes6||values.steps6){
    values.output+="\nAttendance: "+values.minutes6+"\nNext steps: "+values.steps6;
    delete values.minutes6;delete values.steps6;
   }
   if(schedule&&!values.output.trim())values.output=values.meetingType;
+
   if(session&&values.outcome==="Call back"&&(!values.nextDate||!values.time))throw Error("Set a callback date and time.");
   if(!values.output.trim())throw Error("Add the message or outcome notes.");
   const planned=!email&&values.outcome==="Meeting booked";
@@ -993,7 +994,11 @@ function outreach(r,type,schedule=false,session=null){
   };
  },email?"Send email":"Log "+type.toLowerCase());
  if(email){setupPdf();draftKey=compose4(r)}
- if(session)callPanel6(session,r,phone);
+ if(session){
+   callPanel6(session,r,phone);
+   const f=$("form").elements;
+   f.outcome.addEventListener("change",()=>{if(f.outcome.value==="No answer"&&!f.nextDate.value)f.nextDate.value=offset6(1)});
+  }
  if(type==="Meeting"&&!schedule)$("form").elements.output.closest("label").insertAdjacentHTML("afterend",field("minutes6","",["","Attended","Rescheduled","No show"],"Attendance")+field("steps6","","text","Next action and owner"));
  if((compact()||session)&&!schedule&&["Cold call","Follow-up"].includes(type))callShortcuts();
  if(schedule){
@@ -1247,6 +1252,7 @@ document.addEventListener("click",async e=>{
  case "pickOutcome":{
   const f=$("form").elements;
    f.outcome.value=id;updatePlanning();
+   if(id==="No answer"&&!f.nextDate.value)f.nextDate.value=offset6(1);
    if(!f.output.value.trim()&&id==="No answer")f.output.value="No answer";
    else if(id!=="No answer"&&f.output.value==="No answer")f.output.value="";
    break;
@@ -1420,6 +1426,16 @@ if(!window.BCX_LOCAL){
 // Work through a fixed list. Dialing never writes an activity.
 function fr6(){return localStorage.getItem("bcx.guide")==="fr"}
 function dial6(r){return String(r.Phone||"").replace(/[^0-9+]/g,"")}
+function daily6(){
+ const key="bcx.goal:"+state.team.self;
+ const goal=Number(localStorage.getItem(key))||0;
+ const done=new Set(state.activities.filter(e=>valid(e)&&e.Type==="Cold call"&&(e.actorId?e.actorId===state.team.self:(e.Actor||e["Responsible VP"])===member)&&Number.isFinite(Date.parse(e["Recorded at"]))&&tunisDay.format(new Date(e["Recorded at"]))===today()).map(e=>e["Partner ID"])).size;
+ return {key,done,goal};
+}
+function progress6(){
+ const {done,goal}=daily6();
+ return '<p>'+done+(goal?" / "+goal:"")+' distinct partners called today'+(goal&&done>=goal?" · ★ Goal met":"")+'</p>'+(goal?'<progress style="accent-color:#ff4545;max-width:100%" aria-label="Daily calls" value="'+Math.min(done,goal)+'" max="'+goal+'"></progress>':"");
+}
 function callable6(){
  return queueRows("Priority").filter(r=>ownWork(r)&&r.Owner&&(state.role!=="VP"||!r.delegate)&&/^\+?\d{8,15}$/.test(dial6(r))&&!(callbackAt(r)>today()+" "+tunisTime()));
 }
@@ -1463,9 +1479,12 @@ function needs6(r){
 }
 function life6(r){
  const m=profile(r),c=contractOf6(r);
- const phone=dial6(r);
- const wa=ownWork(r)&&!blocked(r)&&!closed(r)&&/^(\+\d{9,15}|\d{8})$/.test(phone)?'<a class="wa6" rel="noopener noreferrer" target="_blank" href="https://wa.me/'+(phone.length===8?"216"+phone:phone.slice(1))+'?text='+encodeURIComponent("Bonjour, ici "+member+" d’AIESEC à Thyna. Êtes-vous disponible pour échanger sur un partenariat ?")+'">Open WhatsApp ↗</a>':"";
- if(!won(r))return wa;
+ if(!won(r)){
+  if(blocked(r)||closed(r)||m.heat)return "";
+  const last=events(r).find(valid),stage=r["Funnel Stage"];
+  const suggested=["NEGOTIATION","PROPOSAL","FIRST_MEETING","MET","INTERESTED"].includes(stage)?"Hot":stage==="CONNECTED"?"Warm":last&&Date.parse(last["Recorded at"])<Date.now()-30*86400000?"Inactive":"Cold";
+  return '<p class="guide">Suggested temperature · '+suggested+'</p>';
+ }
  const link=/^https:\/\//i.test(c.url||"")?'<a class="wa6" target="_blank" rel="noreferrer" href="'+esc(c.url)+'">Agreement ↗</a>':"";
  return '<div class="pulse6"><b>'+esc(c.status||"Set up delivery")+'</b><p>'+esc([c.offer,c.lead,c.deadline&&"Due "+c.deadline,c.end&&"Expires "+c.end,c.tasks,c.feedback].filter(Boolean).join(" · "))+'</p>'+link+(state.role==="Admin"||state.role==="VP"&&ownWork(r)?btn("Manage delivery","life6",r.ID):"")+'</div>';
 }
@@ -1492,11 +1511,19 @@ function desk6(rows,boss){
  const buttons=(name,id,count)=>btn(name+(count==null?"":" · "+count),"desk6",id);
  const personal=state.role==="Member"||state.role==="Team leader";
  const calls=personal?callable6().length:0;
- return '<section class="desk6"><div><small>'+esc(profileTitle())+' / '+esc(today())+'</small><h2>'+({Admin:"LC control center",LCP:"LC priorities",VP:"Department priorities","Team leader":"Team priorities",Member:"My day"}[state.role]||"Priorities")+'</h2><p>'+esc(personal?calls+(calls===1?" call ready · ":" calls ready · "):"")+esc(new Set(risks.flatMap(x=>x[1])).size)+" partners need review"+'</p></div><div>'+buttons("Review","risks")+buttons("Delivery","delivery",n)+(state.permissions?.performance===false||state.permissions?.activity===false?"":buttons(personal?"My week":"Scorecards","scores"))+(state.role==="Admin"?buttons("Health & handover","health"):"")+(!boss?buttons(fr6()?"Guide · FR":"Guide · EN","lang"):"")+'</div></section>';
+ return '<section class="desk6"><div><small>'+esc(profileTitle())+' / '+esc(today())+'</small><h2>'+({Admin:"LC control center",LCP:"LC priorities",VP:"Department priorities","Team leader":"Team priorities",Member:"My day"}[state.role]||"Priorities")+'</h2><p>'+esc(personal?calls+(calls===1?" call ready · ":" calls ready · "):"")+esc(new Set(risks.flatMap(x=>x[1])).size)+" partners need review"+'</p>'+(personal?progress6():'')+'</div><div>'+buttons("Review","risks")+buttons("Delivery","delivery",n)+(state.permissions?.performance===false||state.permissions?.activity===false?"":buttons(state.role==="Member"?"My week":"Scorecards","scores"))+(state.role==="Admin"?buttons("Health & handover","health"):"")+(personal?buttons("Daily goal","daily"):"")+(!boss?buttons(fr6()?"Guide · FR":"Guide · EN","lang"):"")+'</div></section>';
 }
 
 function tools6(id){
  const rows=activeRecords();
+ if(id==="daily"){
+  const {key,goal}=daily6();
+  return modal("My daily call goal","<p>Counts distinct partners with logged calls. This preference stays on this device. Enter zero to turn it off.</p>"+field("daily6",goal,"number","Partners per day",true),async v=>{
+    if(!Number.isInteger(+v.daily6)||+v.daily6>500||+v.daily6<0)throw Error("Choose a whole number from 0 to 500.");
+    localStorage.setItem(key,v.daily6);
+    return ()=>$("notice").textContent="Daily goal updated on this device.";
+  });
+ }
  if(id==="lang"){localStorage.setItem("bcx.guide",fr6()?"en":"fr");return render()}
  if(id==="risks"){
   const groups=risk6(rows);
@@ -1516,10 +1543,11 @@ function tools6(id){
    const from=f.since.value,to=f.until.value;
    if(!from||!to||from>to||from<"2000-01-01")return $("scores6").textContent="Choose a valid date range.";
    const prev=offset6(-1-(Date.parse(to)-Date.parse(from))/86400000,from);
-   const groups=new Map(),personal=fieldTeam()||state.permissions?.team===false;
+   const groups=new Map(),personal=state.role==="Member"||state.permissions?.team===false;
    for(const e of state.activities){
     if(!valid(e)||!Number.isFinite(Date.parse(e["Recorded at"])))continue;
     const name=e.Actor||e["Responsible VP"];
+    if(state.role==="Team leader"&&e.actorId!==state.team.self&&!state.team.people.some(p=>p.id===e.actorId&&p.role==="Member"))continue;
     if(personal&&(e.actorId?e.actorId!==state.team.self:name!==member))continue;
     const d=tunisDay.format(new Date(e["Recorded at"]));
     if(d<prev||d>to)continue;

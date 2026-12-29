@@ -37,6 +37,9 @@ for(const phone of [true,false]){
  assert.equal(run('callable6().length'),1);
  assert.equal(w.document.querySelector('.dial6').getAttribute('href'),'tel:12345678');
  assert.equal(run('state.activities.length'),0);
+ run(`document.querySelector('[data-action="pickOutcome"][data-id="No answer"]').click()`);
+ assert.equal(run('$("form").elements.nextDate.value'),run("offset6(1)"));
+ run('$("form").elements.output.value=""');
  await assert.rejects(run('submitAction({output:"Try later",outcome:"Call back"})'),/callback/);
  run('$("skip6").click()');
  assert(w.document.querySelector("#form").textContent.includes("Session complete"));
