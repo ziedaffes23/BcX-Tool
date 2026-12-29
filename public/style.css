@@ -1041,3 +1041,8 @@ body.locked #login{min-height:100dvh;display:grid;grid-template-columns:1fr;plac
 #desk .orgTree .personLink:hover{background:#ffffff15}
 .orgTree .personLink span:last-child{color:#ccd6eb;font-size:12px}
 @media(max-width:650px){.orgTree summary small,.orgTree .personLink small{display:block;margin:4px 0}.orgTree .reports{margin-left:5px;padding-left:8px}#desk .orgTree .personLink{align-items:flex-start;flex-direction:column}}
+#form .pdfUpload{padding:14px;background:#ffffff08;border:1px dashed #737d91;border-radius:16px;min-width:0}
+#form #partnerPdf{width:100%;padding:8px 0;background:transparent;border:0}
+#partnerPdf::file-selector-button{padding:11px 16px;border:0;border-radius:12px;background:#ffe1d4;color:#201e28;font-weight:700;cursor:pointer;margin-right:12px}
+#pdfStatus{display:block;overflow-wrap:anywhere;color:#f6cfbb}
+#form #removePdf[hidden]{display:none}

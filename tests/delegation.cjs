@@ -28,11 +28,12 @@ const login=(name,password="group",code)=>run("","login",{email:name+"@aiesec.ne
 const book={partners:[
  {ID:"A",Name:"Alpha",Owner:"Adem Bahri",Email:"alpha@example.invalid","Funnel Stage":"LEAD"},
  {ID:"B",Name:"Beta",Owner:"Fatma Guermazi","Funnel Stage":"LEAD"}],targets:[],activities:[]};
+let lastAttachment;
 global.fetch=async(endpoint,options)=>{
  const p=JSON.parse(options.body);
  const r=book.partners.find(x=>x.ID===p.partnerId);
  if(p.action==="contact"){
-   assert.equal(r.Owner,p.owner);
+   lastAttachment=p.attachment;assert.equal(r.Owner,p.owner);
    if(!book.activities.some(x=>x["Event ID"]===p.id))book.activities.push({"Event ID":p.id,"Partner ID":r.ID,Partner:r.Name,"Responsible VP":r.Owner,Actor:r.Owner,Outcome:p.outcome,Type:p.type,Output:p.output,Delivery:p.type==="Email"?"Sent":"Recorded"});
    if(r["Funnel Stage"]==="LEAD")r["Funnel Stage"]="CONTACTED";
  }
@@ -79,7 +80,13 @@ global.fetch=async(endpoint,options)=>{
  await run(m.session,"contact",p);
  await run(m.session,"contact",p);
  assert.equal(book.activities.length,1);
- await run(m.session,"contact",{...p,id:"activity-test-002",type:"Email",subject:"Test",to:"alpha@example.invalid"});
+ const pdf={name:"Proposal.pdf",data:Buffer.from("%PDF-1.7\nExample\n%%EOF").toString("base64")};
+ for(const attachment of [{...pdf,name:"bad.exe"},{...pdf,data:"invalid"},{...pdf,data:"A".repeat(2796205)}]){
+   await run(m.session,"contact",{...p,id:"bad-file-test-002",type:"Email",subject:"Test",to:"alpha@example.invalid",attachment},400);
+ }
+ await run(m.session,"contact",{...p,id:"activity-test-002",attachment:pdf,type:"Email",subject:"Test",to:"alpha@example.invalid"});
+ assert.deepEqual(lastAttachment,pdf);
+ console.log("PASS attachment forwarding and rejection checks");
  assert.match(book.activities[1].Output,/junior@aiesec.net/);
  for(const actor of [m.session,tl.session,v,z]){
    const {activities}=await run(actor,"read");

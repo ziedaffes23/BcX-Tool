@@ -730,6 +730,38 @@ function detail(r){
  $("form").querySelector(".dismiss").setAttribute("aria-label","Close partner");
 }
 
+function pdfInput(){
+ return '<label class="wide pdfUpload">Attach PDF (optional) · Max 2 MB<input id="partnerPdf" type="file" accept=".pdf,application/pdf"><small id="pdfStatus" role="status"></small></label><button type="button" id="removePdf" hidden>Remove PDF</button>';
+}
+function pdfProblem(file){
+ if(!file)return "";
+ if(file.size>2097152)return "Choose a PDF smaller than 2 MB.";
+ if(!file.size||!/^.{1,116}[.]pdf$/i.test(file.name))return "Choose a non-empty PDF with a filename up to 120 characters.";
+ return "";
+}
+function setupPdf(){
+ const input=$("partnerPdf"),remove=$("removePdf");
+ input.onchange=()=>{
+   const file=input.files[0],problem=pdfProblem(file);
+   remove.hidden=!file;
+   input.setCustomValidity(problem);
+   $("pdfStatus").textContent=problem||(file?file.name+" · "+Math.ceil(file.size/1024)+" KB":"");
+ };
+ remove.onclick=()=>{input.value="";input.onchange()};
+}
+async function readPdf(file){
+ if(!file)return undefined;
+ const problem=pdfProblem(file);
+ if(problem)throw Error(problem);
+ const bytes=new Uint8Array(await file.arrayBuffer());
+ const text=new TextDecoder();
+ if(text.decode(bytes.slice(0,5))!=="%PDF-"||!text.decode(bytes.slice(-1024)).includes("%%EOF"))throw Error("This PDF appears incomplete. Choose another file.");
+ let raw="";
+ for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
+ return {name:file.name,data:btoa(raw)};
+}
+
+
 function outreach(r,type,schedule=false){
  if(!r.Owner)return edit(r,true,type);
  if(!ownWork(r))throw Error("Only the assigned teammate or responsible VP can log outreach.");
@@ -737,7 +769,7 @@ function outreach(r,type,schedule=false){
  const message="Bonjour,\n\nJe suis "+(live?member:r.Owner)+", membre de l’équipe AIESEC à Thyna. Nous souhaitons échanger avec "+r.Name+" sur vos priorités et explorer une collaboration autour du développement des jeunes.\n\nSeriez-vous disponible pour un échange de 15 minutes cette semaine ?\n\nBien cordialement,\n"+(live?member:r.Owner)+"\nAIESEC à Thyna";
  const info=`<p>${esc(r.Name)} · ${esc(live?member:r.Owner)} · ${esc(date(new Date().toISOString()))}</p>`;
  if(email&&(!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(r.Email?.trim()||"")||/^x@x\.x$/i.test(r.Email.trim())))return modal("Verify recipient",info+'<p class="msg">Add a valid partner email before sending.</p>'+(fieldTeam()?"<p>Ask your VP to correct the address.</p>":btn("Edit partner","edit",r.ID)));
- const form=email?`<p>To ${esc(r.Email)}</p>${fieldTeam()?'<p class="guide">Sent through the LC’s connected Google account under your VP’s name. Your name and contact email will appear at the end.</p>':""}${live?"":'<p class="msg">Preview only. Sign in to send and save the email to the team log.</p>'}<div class="fields">${field("subject","AIESEC à Thyna × "+r.Name+" | Proposition de partenariat","text","Subject",true)}${field("nextDate","","date","Next follow-up")}${field("output",message,"area","Message",true)}<label class="wide proposalFlag"><input type="checkbox" name="proposal" value="yes"> This email sends a proposal · Move to Proposal after sending</label></div>`:`<p class="sub">${phone?'<a href="tel:'+phone+'">Dial '+esc(r.Phone)+'</a>':"Phone unavailable"}</p><div class="fields">${type==="Meeting"?field("meetingType","",["","Virtual Meeting","Physical Meeting"],"Meeting format",true):""}${field("outcome",schedule?"Meeting booked":"",["","Interested","No answer","Call back","Meeting booked","Proposal requested","Proposal sent","Negotiation started","Declined","Wrong number","Completed"],"Outcome",true)}${field("nextDate","","date","Next follow-up")}${field("output","","area","Output / conversation notes",true)}${field("proof","","url","Document or proof link")}${planningFields()}</div>`;
+ const form=email?`<p>To ${esc(r.Email)}</p>${fieldTeam()?'<p class="guide">Sent through the LC’s connected Google account under your VP’s name. Your name and contact email will appear at the end.</p>':""}${live?"":'<p class="msg">Preview only. Sign in to send and save the email to the team log.</p>'}<div class="fields">${field("subject","AIESEC à Thyna × "+r.Name+" | Proposition de partenariat","text","Subject",true)}${field("nextDate","","date","Next follow-up")}${field("output",message,"area","Message",true)}${pdfInput()}<label class="wide proposalFlag"><input type="checkbox" name="proposal" value="yes"> This email sends a proposal · Move to Proposal after sending</label></div>`:`<p class="sub">${phone?'<a href="tel:'+phone+'">Dial '+esc(r.Phone)+'</a>':"Phone unavailable"}</p><div class="fields">${type==="Meeting"?field("meetingType","",["","Virtual Meeting","Physical Meeting"],"Meeting format",true):""}${field("outcome",schedule?"Meeting booked":"",["","Interested","No answer","Call back","Meeting booked","Proposal requested","Proposal sent","Negotiation started","Declined","Wrong number","Completed"],"Outcome",true)}${field("nextDate","","date","Next follow-up")}${field("output","","area","Output / conversation notes",true)}${field("proof","","url","Document or proof link")}${planningFields()}</div>`;
  modal(schedule?"Schedule meeting":type,info+form,email&&!live?null:async values=>{
   if(schedule&&!values.output.trim())values.output=values.meetingType;
   if(!values.output.trim())throw Error("Add the message or outcome notes.");
@@ -746,12 +778,14 @@ function outreach(r,type,schedule=false){
    CalendarKit.schedule(values.when,values.duration,values.place);
    values.nextDate=values.nextDate||values.when.slice(0,10);
   }
-  const saved=await contact({...values,type:values.meetingType||type,id,partnerId:r.ID,owner:r.Owner,to:(r.Email||"").trim()});switchView(1);
+  const attachment=email?await readPdf($("partnerPdf").files[0]):undefined;
+  const saved=await contact({...values,attachment,type:values.meetingType||type,id,partnerId:r.ID,owner:r.Owner,to:(r.Email||"").trim()});switchView(1);
   if(saved?.stageWarning||saved?.meeting)return ()=>{
    if(saved.meeting)calendarPanel(saved.eventId);
    if(saved.stageWarning)$("notice").textContent="Outreach saved. Stage update unconfirmed. Refresh and check the stage before changing it manually.";
   };
  },email?"Send email":"Log "+type.toLowerCase());
+ if(email)setupPdf();
  if(compact()&&!schedule&&["Cold call","Follow-up"].includes(type))callShortcuts();
  if(schedule){
   const f=$("form").elements;

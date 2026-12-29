@@ -83,6 +83,12 @@ function save_(req,approved){
   }
   writeRow_(t,index<0?t.rows.length:index,merged);
 }
+function pdfBlob_(pdf){
+  if(!pdf||typeof pdf.name!=="string"||!/^.{1,116}[.]pdf$/i.test(pdf.name)||/[\\/\x00-\x1f\x7f]/.test(pdf.name)||typeof pdf.data!=="string"||pdf.data.length>2796204||!pdf.data.startsWith("JVBERi0"))throw Error("Invalid PDF attachment.");
+  const bytes=Utilities.base64Decode(pdf.data);
+  if(bytes.length>2097152||!String.fromCharCode.apply(null,bytes.slice(-1024)).includes("%%EOF"))throw Error("Invalid or incomplete PDF.");
+  return Utilities.newBlob(bytes,"application/pdf",pdf.name);
+}
 function contact_(req,member){
   const p=readTable_("partners"),r=p.rows.find(row=>row.ID===req.partnerId);
   if(!r||!r.Owner||r.Owner!==member)throw Error("Only the assigned VP can record outreach. Check the assignment.");
@@ -101,10 +107,11 @@ function contact_(req,member){
     if(t.rows.some(x=>x["Partner ID"]===r.ID&&x.Type==="Email"&&["Pending","Check sent mail"].includes(x.Delivery)))throw Error("Resolve the previous pending delivery in the log before sending.");
     if(MailApp.getRemainingDailyQuota()<1)throw Error("The sender’s daily email quota has been reached.");
   }
-  const event={"Event ID":req.id,"Partner ID":r.ID,Partner:r.Name,"Recorded at":new Date().toISOString(),"Responsible VP":member,Type:req.type,Outcome:email?"Email sent":req.outcome,Output:email?req.subject+"\n\n"+req.output:req.output,"Next follow-up":req.nextDate||"","Proof / documents":email?to:req.proof||"",Actor:member,Delivery:email?"Pending":"Recorded"};
+  const attachment=email&&req.attachment?pdfBlob_(req.attachment):null;
+  const event={"Event ID":req.id,"Partner ID":r.ID,Partner:r.Name,"Recorded at":new Date().toISOString(),"Responsible VP":member,Type:req.type,Outcome:email?"Email sent":req.outcome,Output:email?req.subject+(attachment?"\nPDF: "+req.attachment.name:"")+"\n\n"+req.output:req.output,"Next follow-up":req.nextDate||"","Proof / documents":email?to:req.proof||"",Actor:member,Delivery:email?"Pending":"Recorded"};
   const index=t.rows.length;writeRow_(t,index,event);SpreadsheetApp.flush();
   if(email){
-    try{MailApp.sendEmail({to,subject:req.subject,body:req.output,name:"AIESEC in Thyna · "+member});}
+    try{MailApp.sendEmail({...(attachment?{attachments:[attachment]}:{}),to,subject:req.subject,body:req.output,name:"AIESEC in Thyna · "+member});}
     catch(error){event.Delivery="Check sent mail";writeRow_(t,index,event);SpreadsheetApp.flush();throw Error("Delivery uncertain. Check sent mail before retrying.");}
     event.Delivery="Sent";writeRow_(t,index,event);SpreadsheetApp.flush();
   }

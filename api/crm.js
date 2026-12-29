@@ -278,6 +278,14 @@ async function operate(store,user,p,endpoint,config){
  check(r.Owner===owner.name&&(!juniorUser||assignment(store,r)?.id===user.id),"Only the responsible VP or assigned person can record outreach.");
  check(["Email","Cold call","Virtual Meeting","Physical Meeting","Follow-up","Meeting"].includes(p.type));
  check(typeof p.output==="string"&&p.output.trim()&&p.output.length<30000,"Enter the message or call notes.",400);
+ let attachment;
+ if(p.attachment!==undefined){
+   const pdf=p.attachment;
+   check(p.type==="Email"&&pdf&&typeof pdf.name==="string"&&/^.{1,116}[.]pdf$/i.test(pdf.name)&&!/[\\/\x00-\x1f\x7f]/.test(pdf.name)&&typeof pdf.data==="string"&&pdf.data.length<=2796204,"Choose one PDF up to 2 MB.",400);
+   const bytes=Buffer.from(pdf.data,"base64");
+   check(bytes.length<=2097152&&bytes.toString("base64")===pdf.data&&bytes.subarray(0,5).toString()==="%PDF-"&&bytes.subarray(-1024).includes("%%EOF"),"Invalid or incomplete PDF.",400);
+   attachment={name:pdf.name,data:pdf.data};
+ }
  const id="bcx-"+signature(config,JSON.stringify([user.id,p.id,r.ID,p.type]));
   let meeting;
   if(p.type!=="Email"&&p.outcome==="Meeting booked"){
@@ -290,7 +298,7 @@ async function operate(store,user,p,endpoint,config){
    store.db.actors[id]={meeting,...(meeting?{invite:"pending",invitee:user.email}:{}),id:user.id,name:user.name,role:user.role,owner:r.Owner,vp:owner.id,partner:r.ID};
    await persist(store);
  }
- const request={action:"contact",...(owner.department?{department:owner.department}:{}),partnerId:r.ID,owner:r.Owner,id,type:p.type};
+ const request={action:"contact",attachment,...(owner.department?{department:owner.department}:{}),partnerId:r.ID,owner:r.Owner,id,type:p.type};
  for(const key of ["outcome","subject","output","to","proof","nextDate"])request[key]=String(p[key]||"");
  if(juniorUser){
    if(p.type==="Email")request.output+="\n\nContact AIESEC · "+user.name+" | "+user.email;
